@@ -149,20 +149,40 @@ class IndicadoresTerritorialesTest extends TestCase
     public function test_coordinator_can_assign_a_complete_import_group_and_history_is_kept(): void
     {
         $manager = User::factory()->create(['role' => UserRole::Manager]);
-        $reviewer = User::factory()->create(['role' => UserRole::InformationReviewer]);
+        $reviewer = User::factory()->create(['role' => UserRole::InformationReviewer, 'name' => 'Validador Uno']);
+        $secondReviewer = User::factory()->create(['role' => UserRole::InformationReviewer, 'name' => 'Validador Dos']);
         $this->indicator(['codigo' => 'PET-010', 'grupo_asignacion' => 'verde']);
         $this->indicator(['codigo' => 'PET-011', 'grupo_asignacion' => 'verde']);
         $yellow = $this->indicator(['codigo' => 'PET-012', 'grupo_asignacion' => 'amarillo']);
 
         $this->actingAs($manager)->post(route('intelligence.indicadores-territoriales.assign'), [
-            'asignado_a' => $reviewer->id,
+            'asignados_a' => [$reviewer->id, $secondReviewer->id],
             'grupo' => 'verde',
             'motivo' => 'Distribución inicial de la matriz',
         ])->assertRedirect();
 
-        $this->assertSame(2, IndicadorTerritorial::query()->where('asignado_a', $reviewer->id)->count());
+        $green = IndicadorTerritorial::query()->where('grupo_asignacion', 'verde')->with('revisores')->get();
+        $this->assertCount(2, $green);
+        $green->each(fn (IndicadorTerritorial $indicator) => $this->assertEqualsCanonicalizing(
+            [$reviewer->id, $secondReviewer->id],
+            $indicator->revisores->pluck('id')->all(),
+        ));
         $this->assertNull($yellow->fresh()->asignado_a);
-        $this->assertSame(2, IndicadorTerritorialAsignacion::query()->count());
+        $this->assertSame(4, IndicadorTerritorialAsignacion::query()->count());
+
+        $this->actingAs($reviewer)
+            ->get(Workspace::getUrl(['workspace' => 'indicadores-territoriales']))
+            ->assertOk()
+            ->assertSee('PET-010')
+            ->assertSee('PET-011')
+            ->assertDontSee('PET-012');
+
+        $this->actingAs($secondReviewer)
+            ->get(Workspace::getUrl(['workspace' => 'indicadores-territoriales']))
+            ->assertOk()
+            ->assertSee('PET-010')
+            ->assertSee('PET-011')
+            ->assertDontSee('PET-012');
     }
 
     public function test_only_assigned_information_reviewer_can_approve_technical_sheet(): void
@@ -713,22 +733,87 @@ class IndicadoresTerritorialesTest extends TestCase
         $reviewer = User::factory()->create(['role' => UserRole::InformationReviewer]);
 
         $this->actingAs($manager)
-            ->post(route('intelligence.indicadores-territoriales.store'), [
-                'codigo' => 'IT-MANUAL-001',
+            ->post(route('intelligence.indicadores-territoriales.store'), $this->completeCreatePayload([
                 'nombre' => 'Indicador creado manualmente',
                 'periodicidad' => 'trimestral',
                 'unidad_medida' => 'Porcentaje',
                 'asignado_a' => $reviewer->id,
-            ])
+            ]))
             ->assertRedirect();
 
-        $indicator = IndicadorTerritorial::query()->where('codigo', 'IT-MANUAL-001')->firstOrFail();
+        $indicator = IndicadorTerritorial::query()->where('codigo', 'IT-0001')->firstOrFail();
         $this->assertSame('precargado', $indicator->estado);
         $this->assertSame('Creación manual', $indicator->fuente_importacion);
         $this->assertSame($reviewer->id, $indicator->asignado_a);
         $this->assertDatabaseHas('indicador_territorial_asignaciones', [
             'indicador_territorial_id' => $indicator->id,
             'asignado_a' => $reviewer->id,
+        ]);
+    }
+
+    public function test_manual_creation_rejects_an_incomplete_technical_sheet(): void
+    {
+        $manager = User::factory()->create(['role' => UserRole::Manager]);
+
+        $this->actingAs($manager)
+            ->post(route('intelligence.indicadores-territoriales.store'), [
+                'nombre' => 'Indicador incompleto',
+            ])
+            ->assertSessionHasErrors([
+                'dependencia_id',
+                'definicion',
+                'objetivo',
+                'area_tematica',
+                'tipo_indicador',
+                'unidad_medida',
+                'sentido_deseado',
+                'formula_calculo',
+                'periodicidad',
+                'fuente_informacion',
+                'responsable_informacion',
+                'cobertura_geografica',
+            ]);
+
+        $this->assertDatabaseMissing('indicadores_territoriales', ['nombre' => 'Indicador incompleto']);
+    }
+
+    public function test_creation_form_suggests_existing_catalog_values_without_blocking_new_ones(): void
+    {
+        $manager = User::factory()->create(['role' => UserRole::Manager]);
+        $this->indicator([
+            'area_tematica' => 'Ambiente y territorio',
+            'tipo_indicador' => 'Resultado',
+            'cobertura_geografica' => 'Departamental',
+        ]);
+
+        $this->actingAs($manager)
+            ->get(Workspace::getUrl(['workspace' => 'indicador-territorial-crear']))
+            ->assertOk()
+            ->assertSee('list="areas-tematicas"', false)
+            ->assertSee('<option value="Ambiente y territorio">', false)
+            ->assertSee('<option value="Resultado">', false)
+            ->assertSee('<option value="Departamental">', false);
+    }
+
+    public function test_manual_creation_assigns_the_next_territorial_code(): void
+    {
+        $manager = User::factory()->create(['role' => UserRole::Manager]);
+        $this->indicator(['codigo' => 'IT-0097']);
+        $this->indicator(['codigo' => 'PET-999']);
+
+        $this->actingAs($manager)
+            ->post(route('intelligence.indicadores-territoriales.store'), $this->completeCreatePayload([
+                'codigo' => 'CODIGO-ENVIADO-POR-EL-CLIENTE',
+                'nombre' => 'Indicador con consecutivo automático',
+            ]))
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('indicadores_territoriales', [
+            'codigo' => 'IT-0098',
+            'nombre' => 'Indicador con consecutivo automático',
+        ]);
+        $this->assertDatabaseMissing('indicadores_territoriales', [
+            'codigo' => 'CODIGO-ENVIADO-POR-EL-CLIENTE',
         ]);
     }
 
@@ -747,16 +832,15 @@ class IndicadoresTerritorialesTest extends TestCase
             ->assertSee('quedará asignado automáticamente');
 
         $this->actingAs($reviewer)
-            ->post(route('intelligence.indicadores-territoriales.store'), [
-                'codigo' => 'IT-REVISOR-001',
+            ->post(route('intelligence.indicadores-territoriales.store'), $this->completeCreatePayload([
                 'nombre' => 'Indicador creado por el validador',
                 'periodicidad' => 'anual',
                 'unidad_medida' => 'Número',
-            ])
+            ]))
             ->assertRedirect();
 
         $this->assertDatabaseHas('indicadores_territoriales', [
-            'codigo' => 'IT-REVISOR-001',
+            'codigo' => 'IT-0001',
             'asignado_a' => $reviewer->id,
             'estado' => 'precargado',
         ]);
@@ -794,14 +878,13 @@ class IndicadoresTerritorialesTest extends TestCase
         $manager = User::factory()->create(['role' => UserRole::Manager]);
 
         $this->actingAs($manager)
-            ->post(route('intelligence.indicadores-territoriales.store'), [
-                'codigo' => 'IT-PDF-001',
+            ->post(route('intelligence.indicadores-territoriales.store'), $this->completeCreatePayload([
                 'nombre' => 'Indicador con ficha PDF',
                 'ficha_tecnica_pdf' => UploadedFile::fake()->create('ficha.pdf', 120, 'application/pdf'),
-            ])
+            ]))
             ->assertRedirect();
 
-        $indicator = IndicadorTerritorial::query()->where('codigo', 'IT-PDF-001')->firstOrFail();
+        $indicator = IndicadorTerritorial::query()->where('codigo', 'IT-0001')->firstOrFail();
         $this->assertNotNull($indicator->ficha_tecnica_pdf_path);
         Storage::disk('public')->assertExists($indicator->ficha_tecnica_pdf_path);
 
@@ -814,6 +897,7 @@ class IndicadoresTerritorialesTest extends TestCase
         $oldPath = $indicator->ficha_tecnica_pdf_path;
         $this->actingAs($manager)
             ->patch(route('intelligence.indicadores-territoriales.update', $indicator), [
+                ...$this->completeTechnicalSheet(),
                 'nombre' => $indicator->nombre,
                 'eliminar_ficha_tecnica_pdf' => '1',
             ])
@@ -916,18 +1000,34 @@ class IndicadoresTerritorialesTest extends TestCase
         ]);
     }
 
-    /** @return array<string, string> */
+    /** @return array<string, mixed> */
     private function completeTechnicalSheet(): array
     {
         return [
             'nombre' => 'Indicador territorial validado',
             'definicion' => 'Mide el comportamiento de la variable territorial.',
+            'objetivo' => 'Orientar decisiones con información territorial completa.',
+            'dependencia_id' => Dependencia::factory()->create()->id,
+            'area_tematica' => 'Ambiente y territorio',
+            'tipo_indicador' => 'Resultado',
             'unidad_medida' => 'Porcentaje',
+            'sentido_deseado' => 'aumentar',
             'formula_calculo' => '(Numerador / denominador) * 100',
             'periodicidad_original' => 'Mensual',
             'periodicidad' => 'mensual',
             'fuente_informacion' => 'Registro administrativo sectorial',
             'responsable_informacion' => 'Dependencia responsable',
+            'cobertura_geografica' => 'Departamental',
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function completeCreatePayload(array $overrides = []): array
+    {
+        return [
+            ...$this->completeTechnicalSheet(),
+            'nombre' => 'Indicador territorial nuevo',
+            ...$overrides,
         ];
     }
 }

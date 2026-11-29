@@ -42,6 +42,7 @@ use App\Http\Controllers\Admin\TabularDataSourceController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AnalisisInformeController;
 use App\Http\Controllers\Auth\SessionController;
+use App\Http\Controllers\BankRequestFileController;
 use App\Http\Controllers\DashboardEmbedController;
 use App\Http\Controllers\DashboardQueryController;
 use App\Http\Controllers\DeviceTokenController;
@@ -110,9 +111,12 @@ use App\Models\Proyecto;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/solicitud-banco', [PublicBankRequestController::class, 'create'])->name('banks.create');
+Route::post('/solicitud-banco/identificar', [PublicBankRequestController::class, 'identify'])->middleware('throttle:10,1')->name('banks.identify');
 Route::post('/solicitud-banco', [PublicBankRequestController::class, 'store'])->middleware('throttle:5,1')->name('banks.store');
 Route::get('/solicitud-banco/consultar', [PublicBankRequestController::class, 'lookup'])->name('banks.status.create');
 Route::post('/solicitud-banco/consultar', [PublicBankRequestController::class, 'status'])->middleware('throttle:10,1')->name('banks.status');
+Route::post('/solicitud-banco/corregir', [PublicBankRequestController::class, 'correct'])->middleware('throttle:5,1')->name('banks.correct');
+Route::middleware(['auth', 'active'])->get('/bancos/archivos/{archivo}', BankRequestFileController::class)->name('banks.files.download');
 
 Route::get('/visores/{geoViewer:slug}/embed', GeoViewerEmbedController::class)
     ->middleware(AllowGeoViewerEmbedding::class)
@@ -141,6 +145,9 @@ Route::get('/indicadores/{indicator:slug}/serie-datos.csv', IndicatorDataSeriesC
 
 require __DIR__.'/micrositio.php';
 
+Route::get('/', fn () => redirect()->route('micrositio.inicio'))
+    ->name('inicio-publico');
+
 Route::middleware('guest')->group(function () {
     Route::get('/login', [SessionController::class, 'create'])->name('login');
     Route::post('/login', [SessionController::class, 'store'])->middleware('throttle:login')->name('login.store');
@@ -148,7 +155,6 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/logout', [SessionController::class, 'destroy'])->name('logout');
-    Route::get('/', fn () => redirect('/gestion'));
     Route::get('/meetings', fn () => redirect(Workspace::getUrl(['workspace' => 'actas', ...request()->query()])))->name('meetings.index');
     Route::get('/meetings/create', fn () => redirect(Workspace::getUrl(['workspace' => 'actas-crear'])))->name('meetings.create');
     Route::post('/meetings', [WebMeetingController::class, 'store'])->name('meetings.store');

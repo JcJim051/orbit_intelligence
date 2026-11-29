@@ -12,6 +12,7 @@ use App\Models\IndicadorTerritorialAsignacion;
 use App\Models\MetaProducto;
 use App\Models\User;
 use App\Services\Intelligence\IndicadoresTerritoriales\ConfiguracionReporteIndicadores;
+use App\Services\Intelligence\IndicadoresTerritoriales\GeneradorCodigoIndicadorTerritorial;
 use App\Services\Intelligence\IndicadoresTerritoriales\GeneradorFichaTecnicaIndicador;
 use App\Services\Siid\TableroEmbedValidator;
 use Illuminate\Http\RedirectResponse;
@@ -33,7 +34,7 @@ class IndicadorTerritorialController extends Controller
 
         $query = IndicadorTerritorial::query()
             ->visiblePara($request->user())
-            ->with(['dependencia:id,codigo,nombre', 'asignado:id,name,email'])
+            ->with(['dependencia:id,codigo,nombre', 'asignado:id,name,email', 'revisores:id,name,email'])
             ->orderBy('codigo');
 
         $summary = IndicadorTerritorial::query()
@@ -75,6 +76,9 @@ class IndicadorTerritorialController extends Controller
         return view('intelligence.indicadores-territoriales.create', [
             'periodicidades' => IndicadorTerritorial::PERIODICIDADES,
             'unidadesMedida' => IndicadorTerritorial::UNIDADES_MEDIDA,
+            'areasTematicas' => $this->opcionesCampo('area_tematica'),
+            'tiposIndicador' => $this->opcionesCampo('tipo_indicador'),
+            'coberturasGeograficas' => $this->opcionesCampo('cobertura_geografica'),
             'dependencias' => Dependencia::query()->orderBy('nombre')->get(['id', 'codigo', 'nombre']),
             'revisores' => $selfAssigned ? collect([$request->user()]) : $this->revisores(),
             'selfAssigned' => $selfAssigned,
@@ -83,7 +87,7 @@ class IndicadorTerritorialController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, GeneradorCodigoIndicadorTerritorial $generadorCodigo): RedirectResponse
     {
         $this->authorizeCreator($request);
         $data = $request->validate($this->createRules());
@@ -93,9 +97,10 @@ class IndicadorTerritorialController extends Controller
         $this->validateDashboard($data);
         [$data] = $this->prepareTechnicalPdf($request, null, $data);
 
-        $indicador = DB::transaction(function () use ($request, $data): IndicadorTerritorial {
+        $indicador = DB::transaction(function () use ($request, $data, $generadorCodigo): IndicadorTerritorial {
             $indicador = IndicadorTerritorial::query()->create([
                 ...collect($data)->except('asignado_a')->all(),
+                'codigo' => $generadorCodigo->siguiente(),
                 'asignado_a' => $data['asignado_a'] ?? null,
                 'dependencia_fuente' => isset($data['dependencia_id'])
                     ? Dependencia::query()->whereKey($data['dependencia_id'])->value('nombre')
@@ -107,6 +112,13 @@ class IndicadorTerritorialController extends Controller
             ]);
 
             if ($indicador->asignado_a) {
+                $indicador->revisores()->syncWithoutDetaching([
+                    $indicador->asignado_a => [
+                        'asignado_por' => $request->user()->id,
+                        'motivo' => 'Asignación durante la creación manual',
+                    ],
+                ]);
+
                 IndicadorTerritorialAsignacion::query()->create([
                     'indicador_territorial_id' => $indicador->id,
                     'asignado_a' => $indicador->asignado_a,
@@ -131,7 +143,7 @@ class IndicadorTerritorialController extends Controller
     {
         $this->authorizeIndicator($request, $indicador);
         $indicador->load([
-            'dependencia', 'asignado', 'aprobador', 'asignaciones.asignado', 'asignaciones.asignador',
+            'dependencia', 'asignado', 'revisores', 'aprobador', 'asignaciones.asignado', 'asignaciones.asignador',
             'datos.reportadoPor:id,name', 'datos.validadoPor:id,name',
         ]);
 
@@ -196,6 +208,10 @@ class IndicadorTerritorialController extends Controller
             'estados' => IndicadorTerritorial::ESTADOS,
             'periodicidades' => IndicadorTerritorial::PERIODICIDADES,
             'unidadesMedida' => IndicadorTerritorial::UNIDADES_MEDIDA,
+            'areasTematicas' => $this->opcionesCampo('area_tematica', $indicador->area_tematica),
+            'tiposIndicador' => $this->opcionesCampo('tipo_indicador', $indicador->tipo_indicador),
+            'coberturasGeograficas' => $this->opcionesCampo('cobertura_geografica', $indicador->cobertura_geografica),
+            'dependencias' => Dependencia::query()->orderBy('nombre')->get(['id', 'codigo', 'nombre']),
             'canReview' => $request->user()->canCoordinateTerritorialIndicators() || $request->user()->canReviewTerritorialIndicator($indicador),
             'metasProducto' => MetaProducto::query()->where('activo', true)->orderBy('codigo')->get(['id', 'codigo', 'nombre']),
             'indicadoresResultado' => IndicadorResultado::query()->where('activo', true)->orderBy('codigo')->get(['id', 'codigo', 'nombre']),
@@ -206,9 +222,10 @@ class IndicadorTerritorialController extends Controller
     {
         $this->authorizeEdit($request, $indicador);
 
-        $data = $request->validate($this->technicalRules());
+        $data = $request->validate($this->technicalRules(true));
         $this->validateDashboard($data);
         [$data, $previousPdf] = $this->prepareTechnicalPdf($request, $indicador, $data);
+        $data['dependencia_fuente'] = Dependencia::query()->whereKey($data['dependencia_id'])->value('nombre');
         $data['estado'] = 'revision_tecnica';
         $data['aprobado_por'] = null;
         $data['aprobado_at'] = null;
@@ -312,15 +329,27 @@ class IndicadorTerritorialController extends Controller
         abort_unless($request->user()->canCoordinateTerritorialIndicators(), 403);
 
         $data = $request->validate([
-            'asignado_a' => ['required', 'integer', 'exists:users,id'],
+            'asignados_a' => ['required', 'array', 'min:1'],
+            'asignados_a.*' => ['required', 'integer', 'distinct', 'exists:users,id'],
             'indicator_ids' => ['nullable', 'array'],
             'indicator_ids.*' => ['integer', 'distinct', 'exists:indicadores_territoriales,id'],
             'grupo' => ['nullable', Rule::in(['verde', 'amarillo', 'blanco', 'sin_asignar'])],
             'motivo' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $reviewer = User::query()->whereKey($data['asignado_a'])->where('active', true)->firstOrFail();
-        abort_unless($reviewer->role === UserRole::InformationReviewer, 422, 'El responsable debe tener el rol Validador de información.');
+        $reviewerIds = collect($data['asignados_a'])->map(fn ($id): int => (int) $id)->unique()->values();
+        $reviewers = User::query()
+            ->whereKey($reviewerIds)
+            ->where('active', true)
+            ->where('role', UserRole::InformationReviewer->value)
+            ->orderBy('name')
+            ->get();
+
+        if ($reviewers->count() !== $reviewerIds->count()) {
+            throw ValidationException::withMessages([
+                'asignados_a' => 'Todos los responsables deben ser usuarios activos con rol Validador de información.',
+            ]);
+        }
 
         $ids = collect($data['indicator_ids'] ?? [])->map(fn ($id) => (int) $id)->unique();
         if ($ids->isEmpty() && ! empty($data['grupo'])) {
@@ -331,25 +360,32 @@ class IndicadorTerritorialController extends Controller
             return back()->withErrors(['indicator_ids' => 'Seleccione indicadores o indique un grupo de origen.']);
         }
 
-        DB::transaction(function () use ($ids, $reviewer, $request, $data): void {
-            IndicadorTerritorial::query()->whereKey($ids)->get()->each(function (IndicadorTerritorial $indicador) use ($reviewer, $request, $data): void {
-                if ((int) $indicador->asignado_a === (int) $reviewer->id) {
-                    return;
-                }
-
-                $indicador->update(['asignado_a' => $reviewer->id]);
-                IndicadorTerritorialAsignacion::query()->create([
-                    'indicador_territorial_id' => $indicador->id,
-                    'asignado_a' => $reviewer->id,
+        DB::transaction(function () use ($ids, $reviewers, $request, $data): void {
+            $pivot = $reviewers->mapWithKeys(fn (User $reviewer): array => [
+                $reviewer->id => [
                     'asignado_por' => $request->user()->id,
-                    'grupo_origen' => $indicador->grupo_asignacion,
                     'motivo' => $data['motivo'] ?? null,
-                    'asignado_at' => now(),
-                ]);
+                ],
+            ])->all();
+
+            IndicadorTerritorial::query()->whereKey($ids)->get()->each(function (IndicadorTerritorial $indicador) use ($reviewers, $request, $data, $pivot): void {
+                $indicador->revisores()->sync($pivot);
+                $indicador->update(['asignado_a' => $reviewers->first()->id]);
+
+                $reviewers->each(function (User $reviewer) use ($indicador, $request, $data): void {
+                    IndicadorTerritorialAsignacion::query()->create([
+                        'indicador_territorial_id' => $indicador->id,
+                        'asignado_a' => $reviewer->id,
+                        'asignado_por' => $request->user()->id,
+                        'grupo_origen' => $indicador->grupo_asignacion,
+                        'motivo' => $data['motivo'] ?? null,
+                        'asignado_at' => now(),
+                    ]);
+                });
             });
         });
 
-        return back()->with('status', $ids->count().' indicador(es) asignados a '.$reviewer->name.'.');
+        return back()->with('status', $ids->count().' indicador(es) asignados a '.$reviewers->pluck('name')->join(', ').'.');
     }
 
     public function destroy(Request $request, IndicadorTerritorial $indicador): RedirectResponse
@@ -371,11 +407,12 @@ class IndicadorTerritorialController extends Controller
             'nombre' => ['required', 'string', 'max:3000'],
             'convencion' => ['nullable', 'string'],
             'definicion' => [...$presence, 'string'],
-            'objetivo' => ['nullable', 'string'],
-            'area_tematica' => ['nullable', 'string', 'max:120'],
-            'tipo_indicador' => ['nullable', 'string', 'max:120'],
+            'objetivo' => [...$presence, 'string'],
+            'dependencia_id' => [...$presence, 'integer', 'exists:dependencias,id'],
+            'area_tematica' => [...$presence, 'string', 'max:120'],
+            'tipo_indicador' => [...$presence, 'string', 'max:120'],
             'unidad_medida' => [...$presence, 'string', 'max:160'],
-            'sentido_deseado' => ['nullable', Rule::in(['aumentar', 'disminuir', 'mantener'])],
+            'sentido_deseado' => [...$presence, Rule::in(['aumentar', 'disminuir', 'mantener'])],
             'meta_producto_id' => ['nullable', 'integer', 'exists:metas_producto,id'],
             'indicador_resultado_id' => ['nullable', 'integer', 'exists:indicadores_resultado,id'],
             'formula_calculo' => [...$presence, 'string'],
@@ -390,7 +427,7 @@ class IndicadorTerritorialController extends Controller
             'tablero_referencia' => ['nullable', 'string', 'max:2000'],
             'responsable_informacion' => [...$presence, 'string'],
             'desagregaciones' => ['nullable', 'string'],
-            'cobertura_geografica' => ['nullable', 'string'],
+            'cobertura_geografica' => [...$presence, 'string'],
             'observaciones_tecnicas' => ['nullable', 'string'],
             'limitaciones' => ['nullable', 'string'],
         ];
@@ -400,31 +437,30 @@ class IndicadorTerritorialController extends Controller
     private function createRules(): array
     {
         return [
-            'codigo' => ['required', 'string', 'max:80', Rule::unique('indicadores_territoriales', 'codigo')],
             'nombre' => ['required', 'string', 'max:3000'],
             'convencion' => ['nullable', 'string'],
-            'dependencia_id' => ['nullable', 'integer', 'exists:dependencias,id'],
+            'dependencia_id' => ['required', 'integer', 'exists:dependencias,id'],
             'asignado_a' => ['nullable', 'integer', Rule::exists('users', 'id')->where('role', UserRole::InformationReviewer->value)->where('active', true)],
-            'area_tematica' => ['nullable', 'string', 'max:120'],
-            'tipo_indicador' => ['nullable', 'string', 'max:120'],
-            'unidad_medida' => ['nullable', 'string', 'max:160'],
-            'sentido_deseado' => ['nullable', Rule::in(['aumentar', 'disminuir', 'mantener'])],
+            'area_tematica' => ['required', 'string', 'max:120'],
+            'tipo_indicador' => ['required', 'string', 'max:120'],
+            'unidad_medida' => ['required', 'string', 'max:160'],
+            'sentido_deseado' => ['required', Rule::in(['aumentar', 'disminuir', 'mantener'])],
             'meta_producto_id' => ['nullable', 'integer', 'exists:metas_producto,id'],
             'indicador_resultado_id' => ['nullable', 'integer', 'exists:indicadores_resultado,id'],
             'periodicidad_original' => ['nullable', 'string', 'max:160'],
-            'periodicidad' => ['nullable', Rule::in(array_keys(IndicadorTerritorial::PERIODICIDADES))],
-            'definicion' => ['nullable', 'string'],
-            'objetivo' => ['nullable', 'string'],
-            'formula_calculo' => ['nullable', 'string'],
+            'periodicidad' => ['required', Rule::in(array_keys(IndicadorTerritorial::PERIODICIDADES))],
+            'definicion' => ['required', 'string'],
+            'objetivo' => ['required', 'string'],
+            'formula_calculo' => ['required', 'string'],
             'variables_calculo' => ['nullable', 'string'],
-            'fuente_informacion' => ['nullable', 'string'],
+            'fuente_informacion' => ['required', 'string'],
             'url_ficha' => ['nullable', 'url', 'max:2000'],
             'ficha_tecnica_pdf' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
             'tablero_tipo' => ['nullable', Rule::in(['looker', 'superset'])],
             'tablero_referencia' => ['nullable', 'string', 'max:2000'],
-            'responsable_informacion' => ['nullable', 'string'],
+            'responsable_informacion' => ['required', 'string'],
             'desagregaciones' => ['nullable', 'string'],
-            'cobertura_geografica' => ['nullable', 'string'],
+            'cobertura_geografica' => ['required', 'string'],
             'observaciones_tecnicas' => ['nullable', 'string'],
             'limitaciones' => ['nullable', 'string'],
         ];
@@ -460,7 +496,7 @@ class IndicadorTerritorialController extends Controller
     private function authorizeIndicator(Request $request, IndicadorTerritorial $indicador): void
     {
         $this->authorizeAccess($request);
-        abort_unless($request->user()->canCoordinateTerritorialIndicators() || (int) $indicador->asignado_a === (int) $request->user()->id, 403);
+        abort_unless($request->user()->canCoordinateTerritorialIndicators() || $request->user()->canReviewTerritorialIndicator($indicador), 403);
     }
 
     private function authorizeReview(Request $request, IndicadorTerritorial $indicador): void
@@ -488,6 +524,24 @@ class IndicadorTerritorialController extends Controller
     private function revisores()
     {
         return User::query()->where('active', true)->where('role', UserRole::InformationReviewer->value)->orderBy('name')->get(['id', 'name', 'email']);
+    }
+
+    /** @return array<int, string> */
+    private function opcionesCampo(string $campo, ?string $actual = null): array
+    {
+        return IndicadorTerritorial::query()
+            ->whereNotNull($campo)
+            ->where($campo, '!=', '')
+            ->distinct()
+            ->orderBy($campo)
+            ->pluck($campo)
+            ->when(filled($actual), fn ($opciones) => $opciones->push($actual))
+            ->map(fn ($opcion): string => trim((string) $opcion))
+            ->filter()
+            ->unique(fn (string $opcion): string => Str::lower($opcion))
+            ->sortBy(fn (string $opcion): string => Str::lower($opcion), SORT_NATURAL)
+            ->values()
+            ->all();
     }
 
     private function toIndicator(IndicadorTerritorial $indicador): RedirectResponse
