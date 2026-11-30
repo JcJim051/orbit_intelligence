@@ -58,9 +58,9 @@ class RadicacionBanco
         $dependencia->update(['codigo_radicacion' => $codigo]);
     }
 
-    public function radicar(Dependencia $dependencia, string $subject, string $officialName, string $email, UploadedFile $formato, ?UploadedFile $anexo, ?string $procedureType = null): BankRequest
+    public function radicar(Dependencia $dependencia, string $subject, string $officialName, string $email, UploadedFile $formato, ?UploadedFile $anexo, ?string $procedureType = null, ?string $contractType = null, ?string $contractReference = null): BankRequest
     {
-        $solicitud = $this->guardarEnvio(null, $dependencia, $subject, $officialName, $email, $formato, $anexo, $procedureType);
+        $solicitud = $this->guardarEnvio(null, $dependencia, $subject, $officialName, $email, $formato, $anexo, $procedureType, $contractType, $contractReference);
         $this->enviar(fn () => Mail::to($solicitud->email)->send(new SolicitudRecibida($solicitud)));
 
         return $solicitud;
@@ -123,12 +123,12 @@ class RadicacionBanco
         return $solicitud;
     }
 
-    private function guardarEnvio(?BankRequest $existente, Dependencia $dependencia, string $subject, string $officialName, string $email, UploadedFile $formato, ?UploadedFile $anexo, ?string $procedureType = null): BankRequest
+    private function guardarEnvio(?BankRequest $existente, Dependencia $dependencia, string $subject, string $officialName, string $email, UploadedFile $formato, ?UploadedFile $anexo, ?string $procedureType = null, ?string $contractType = null, ?string $contractReference = null): BankRequest
     {
         $rutas = [];
 
         try {
-            return DB::transaction(function () use ($existente, $dependencia, $subject, $officialName, $email, $formato, $anexo, $procedureType, &$rutas): BankRequest {
+            return DB::transaction(function () use ($existente, $dependencia, $subject, $officialName, $email, $formato, $anexo, $procedureType, $contractType, $contractReference, &$rutas): BankRequest {
                 $version = $existente instanceof BankRequest
                     ? ((int) $existente->files()->max('version')) + 1
                     : 1;
@@ -167,6 +167,8 @@ class RadicacionBanco
                         'dependencia_id' => $dependencia->id,
                         'secretariat' => $dependencia->nombre,
                         'procedure_type' => $procedureType,
+                        'contract_type' => $procedureType === 'bank_certificate' ? $contractType : null,
+                        'contract_reference' => $procedureType === 'bank_certificate' ? $contractReference : null,
                         'subject' => $subject,
                         'official_name' => $officialName,
                         'email' => strtolower($email),

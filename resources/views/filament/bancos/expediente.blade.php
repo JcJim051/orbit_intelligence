@@ -20,6 +20,10 @@
 
     <dl class="banco-ficha">
         <div><dt>Tipo de trámite</dt><dd>{{ config('bank_requests.procedure_types')[$solicitud->procedure_type] ?? 'No registrado' }}</dd></div>
+        @if ($solicitud->procedure_type === 'bank_certificate')
+            <div><dt>Tipo de solicitud</dt><dd>{{ match ($solicitud->contract_type) { 'cps' => 'CPS', 'other' => 'Otro', default => 'No registrado' } }}</dd></div>
+            <div><dt>Referencia</dt><dd>{{ $solicitud->contract_reference ?: 'No registrada' }}</dd></div>
+        @endif
         <div><dt>Dependencia</dt><dd>{{ $solicitud->dependencia?->nombre ?? 'Sin dependencia' }}</dd></div>
         <div><dt>Funcionario de la secretaría</dt><dd>{{ $solicitud->official_name }}</dd></div>
         <div><dt>Correo</dt><dd>{{ $solicitud->email }}</dd></div>

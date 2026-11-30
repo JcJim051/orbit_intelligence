@@ -26,6 +26,16 @@ class BankRequestPolicy
             && $user->perteneceADependencia((int) $bankRequest->dependencia_id);
     }
 
+    public function delete(User $user, BankRequest $bankRequest): bool
+    {
+        return $user->active && ($user->isAdmin() || $user->isInvestmentManager());
+    }
+
+    public function deleteAny(User $user): bool
+    {
+        return $user->active && ($user->isAdmin() || $user->isInvestmentManager());
+    }
+
     public function update(User $user, BankRequest $bankRequest): bool
     {
         return $this->view($user, $bankRequest);

@@ -4,20 +4,27 @@ namespace Tests\Feature;
 
 use App\Enums\BankRequestStatus;
 use App\Enums\UserRole;
+use App\Filament\Pages\Workspace;
 use App\Filament\Resources\BankRequestResource;
 use App\Filament\Resources\BankRequestResource\Pages\ViewBankRequest;
+use App\Filament\Resources\CodigoRadicacionResource\Pages\ListCodigosRadicacion;
 use App\Mail\Bancos\EstadoActualizado;
 use App\Models\BankRequest;
 use App\Models\BankRequestFile;
 use App\Models\Dependencia;
 use App\Models\User;
 use App\Services\Bancos\RadicacionBanco;
+use Database\Seeders\DependenciaSeeder;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Select;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class BankRequestReviewTest extends TestCase
@@ -218,6 +225,183 @@ class BankRequestReviewTest extends TestCase
         $otra = Dependencia::factory()->create();
         $this->expectException(ValidationException::class);
         app(RadicacionBanco::class)->guardarCodigo($otra, 'HDA-2026');
+    }
+
+    public function test_assigned_reviewer_sees_the_private_cps_reference(): void
+    {
+        $dependencia = Dependencia::factory()->create();
+        $revisor = $this->revisor($dependencia);
+        $solicitud = $this->solicitud($dependencia, 'BP-2026-CPS');
+        $solicitud->update([
+            'procedure_type' => 'bank_certificate', 'contract_type' => 'cps',
+            'contract_reference' => 'CPS-PRIVADO-2026',
+        ]);
+        $this->actingAs($revisor)->get('/gestion/solicitudes-banco/'.$solicitud->id)
+            ->assertOk()->assertSee('CPS-PRIVADO-2026')->assertSee('Referencia');
+    }
+
+    #[TestWith(['admin', true])]
+    #[TestWith(['investment_manager', true])]
+    #[TestWith(['bank_reviewer', false])]
+    #[TestWith(['member', false])]
+    #[TestWith(['reviewer', false])]
+    #[TestWith(['manager', false])]
+    #[TestWith(['management_support', false])]
+    #[TestWith(['siid_manager', false])]
+    #[TestWith(['ods_reviewer', false])]
+    #[TestWith(['ods_validator', false])]
+    #[TestWith(['investment_reviewer', false])]
+    #[TestWith(['goal_tracking', false])]
+    #[TestWith(['information_reviewer', false])]
+    #[TestWith(['webmaster', false])]
+    public function test_only_technical_admin_and_investment_manager_are_authorized_to_delete_bank_requests(string $role, bool $allowed): void
+    {
+        $dependencia = Dependencia::factory()->create();
+        $user = User::factory()->create(['role' => UserRole::from($role)]);
+        $user->dependencias()->attach($dependencia);
+        $solicitud = $this->solicitud($dependencia, 'BP-2026-PERMISOS');
+
+        $this->assertSame($allowed, Gate::forUser($user)->allows('delete', $solicitud));
+        $this->assertSame($allowed, Gate::forUser($user)->allows('deleteAny', BankRequest::class));
+    }
+
+    #[TestWith(['admin'])]
+    #[TestWith(['investment_manager'])]
+    public function test_inactive_privileged_users_cannot_delete_bank_requests(string $role): void
+    {
+        $user = User::factory()->create(['role' => UserRole::from($role), 'active' => false]);
+        $solicitud = BankRequest::factory()->create();
+
+        $this->assertFalse(Gate::forUser($user)->allows('delete', $solicitud));
+        $this->assertFalse(Gate::forUser($user)->allows('deleteAny', BankRequest::class));
+    }
+
+    public function test_investment_manager_opens_only_banks_and_cannot_open_other_workspaces(): void
+    {
+        $gerente = User::factory()->create(['role' => UserRole::InvestmentManager]);
+        $this->actingAs($gerente)->get('/gestion')->assertRedirect(BankRequestResource::getUrl());
+        $this->get('/gestion/solicitudes-banco')->assertOk()
+            ->assertSee('Dependencias y códigos')->assertDontSee('Estructura plan PDD')
+            ->assertDontSee('Seguimiento a metas')->assertDontSee('Consultar actas');
+        foreach (['reporte-mensual', 'pilares', 'actas', 'inversion'] as $workspace) {
+            $this->get(Workspace::getUrl(['workspace' => $workspace]))->assertForbidden();
+        }
+        $this->get('/gestion/metas')->assertForbidden();
+        $this->get('/gestion/inversion-publica')->assertForbidden();
+        $this->get('/gestion/actas')->assertForbidden();
+    }
+
+    #[TestWith(['investment_manager'])]
+    #[TestWith(['admin'])]
+    public function test_manager_registers_a_code_for_an_existing_dependency_without_creating_another(string $role): void
+    {
+        $dependencia = Dependencia::factory()->create(['codigo_radicacion' => null]);
+        $gerente = User::factory()->create(['role' => UserRole::from($role)]);
+        Livewire::actingAs($gerente)->test(ListCodigosRadicacion::class)
+            ->callAction('registrarCodigo', data: ['dependencia_id' => $dependencia->id, 'codigo_radicacion' => 'dep-2026'])
+            ->assertHasNoActionErrors();
+        $this->assertSame('DEP-2026', $dependencia->refresh()->codigo_radicacion);
+        $this->assertDatabaseCount('dependencias', 1);
+        $this->post(route('banks.identify'), ['codigo' => 'DEP-2026'])
+            ->assertRedirectToRoute('banks.create')->assertSessionHas('bank_codigo', 'DEP-2026');
+    }
+
+    public function test_manager_can_replace_the_code_of_the_selected_dependency(): void
+    {
+        $dependencia = Dependencia::factory()->create(['codigo_radicacion' => 'ANTERIOR']);
+        $gerente = User::factory()->create(['role' => UserRole::InvestmentManager]);
+        Livewire::actingAs($gerente)->test(ListCodigosRadicacion::class)
+            ->callAction('registrarCodigo', data: ['dependencia_id' => $dependencia->id, 'codigo_radicacion' => 'NUEVO-2026'])
+            ->assertHasNoActionErrors();
+        $this->assertSame('NUEVO-2026', $dependencia->refresh()->codigo_radicacion);
+        $this->assertDatabaseCount('dependencias', 1);
+    }
+
+    #[TestWith([null, 'required'])]
+    #[TestWith(['abc', 'min'])]
+    #[TestWith(['CODIGO CON ESPACIOS', 'regex'])]
+    public function test_register_code_validates_the_code_before_saving(?string $code, string $rule): void
+    {
+        $dependencia = Dependencia::factory()->create(['codigo_radicacion' => null]);
+        $gerente = User::factory()->create(['role' => UserRole::InvestmentManager]);
+        Livewire::actingAs($gerente)->test(ListCodigosRadicacion::class)
+            ->callAction('registrarCodigo', data: ['dependencia_id' => $dependencia->id, 'codigo_radicacion' => $code])
+            ->assertHasActionErrors(['codigo_radicacion' => $rule]);
+        $this->assertNull($dependencia->refresh()->codigo_radicacion);
+    }
+
+    public function test_register_code_does_not_accept_inactive_dependencies(): void
+    {
+        $dependencia = Dependencia::factory()->create(['activo' => false, 'codigo_radicacion' => null]);
+        $gerente = User::factory()->create(['role' => UserRole::InvestmentManager]);
+        Livewire::actingAs($gerente)->test(ListCodigosRadicacion::class)
+            ->callAction('registrarCodigo', data: ['dependencia_id' => $dependencia->id, 'codigo_radicacion' => 'PRUEBA-2026'])
+            ->assertHasActionErrors(['dependencia_id']);
+        $this->assertNull($dependencia->refresh()->codigo_radicacion);
+    }
+
+    public function test_institutional_dependencies_are_available_to_register_codes_without_losing_existing_codes(): void
+    {
+        $this->seed(DependenciaSeeder::class);
+        $educacion = Dependencia::where('codigo', 'SEC. EDUCACION')->firstOrFail();
+        $educacion->update(['codigo_radicacion' => 'EDU-CONSERVAR']);
+        $this->seed(DependenciaSeeder::class);
+        $this->assertDatabaseCount('dependencias', 27);
+        $this->assertSame('EDU-CONSERVAR', $educacion->refresh()->codigo_radicacion);
+        $gerente = User::factory()->create(['role' => UserRole::InvestmentManager]);
+        Livewire::actingAs($gerente)->test(ListCodigosRadicacion::class)
+            ->mountAction('registrarCodigo')
+            ->assertSchemaComponentExists('dependencia_id', checkComponentUsing: function (Select $component): bool {
+                $options = $component->getOptions();
+
+                return count($options) === 27
+                    && in_array('SECRETARIA DE EDUCACION', $options, true)
+                    && in_array('DEPARTAMENTO ADMINISTRATIVO DE PLANEACION DEPARTAMENTAL', $options, true)
+                    && in_array('SECRETARIA DE SALUD', $options, true);
+            });
+    }
+
+    #[TestWith(['investment_manager'])]
+    #[TestWith(['admin'])]
+    public function test_manager_creates_edits_and_removes_dependencies_without_deleting_requests(string $role): void
+    {
+        $manager = User::factory()->create(['role' => UserRole::from($role)]);
+        $page = Livewire::actingAs($manager)->test(ListCodigosRadicacion::class)
+            ->callAction('create', data: [
+                'codigo' => 'DEP-NUEVA', 'nombre' => 'Dependencia nueva', 'sigla' => 'DN', 'tipo' => 'central', 'activo' => true,
+            ])->assertHasNoActionErrors();
+        $dependencia = Dependencia::where('codigo', 'DEP-NUEVA')->sole();
+        $solicitud = $this->solicitud($dependencia, 'BP-2026-HISTORICO');
+        $page->callAction(TestAction::make('edit')->table($dependencia), data: [
+            'codigo' => 'DEP-NUEVA', 'nombre' => 'Dependencia editada', 'sigla' => 'DE', 'tipo' => 'central', 'activo' => true,
+        ])->assertHasNoActionErrors();
+        $this->assertSame('Dependencia editada', $dependencia->refresh()->nombre);
+        $page->callAction(TestAction::make('delete')->table($dependencia))->assertHasNoActionErrors();
+        $this->assertSoftDeleted($dependencia);
+        $this->assertModelExists($solicitud);
+        $this->assertSame('Dependencia editada', $solicitud->fresh()->dependencia->nombre);
+        $this->get('/gestion/solicitudes-banco/'.$solicitud->id)->assertOk()->assertSee('Dependencia editada');
+    }
+
+    public function test_dependency_creation_rejects_duplicate_institutional_codes(): void
+    {
+        Dependencia::factory()->create(['codigo' => 'DEP-EXISTE']);
+        $manager = User::factory()->create(['role' => UserRole::InvestmentManager]);
+        Livewire::actingAs($manager)->test(ListCodigosRadicacion::class)
+            ->callAction('create', data: [
+                'codigo' => 'DEP-EXISTE', 'nombre' => 'Otra dependencia', 'tipo' => 'central', 'activo' => true,
+            ])->assertHasActionErrors(['codigo' => 'unique']);
+        $this->assertDatabaseCount('dependencias', 1);
+    }
+
+    public function test_seed_does_not_recreate_a_dependency_removed_by_management(): void
+    {
+        $this->seed(DependenciaSeeder::class);
+        $dependencia = Dependencia::where('codigo', 'DAPD')->sole();
+        $dependencia->delete();
+        $this->seed(DependenciaSeeder::class);
+        $this->assertSoftDeleted($dependencia);
+        $this->assertDatabaseCount('dependencias', 27);
     }
 
     private function revisor(Dependencia $dependencia): User

@@ -2,18 +2,24 @@
 
 namespace App\Filament\Resources;
 
+use App\Enums\TipoDependencia;
 use App\Filament\Resources\CodigoRadicacionResource\Pages\ListCodigosRadicacion;
 use App\Models\Dependencia;
 use App\Services\Bancos\RadicacionBanco;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
 class CodigoRadicacionResource extends Resource
@@ -24,11 +30,11 @@ class CodigoRadicacionResource extends Resource
 
     protected static string|UnitEnum|null $navigationGroup = 'Bancos de proyectos';
 
-    protected static ?string $navigationLabel = 'Códigos de radicación';
+    protected static ?string $navigationLabel = 'Dependencias y códigos';
 
-    protected static ?string $modelLabel = 'código de radicación';
+    protected static ?string $modelLabel = 'dependencia';
 
-    protected static ?string $pluralModelLabel = 'Códigos de radicación';
+    protected static ?string $pluralModelLabel = 'Dependencias y códigos';
 
     protected static ?string $slug = 'codigos-radicacion';
 
@@ -41,7 +47,31 @@ class CodigoRadicacionResource extends Resource
 
     public static function canCreate(): bool
     {
-        return false;
+        return static::canAccess();
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return static::canAccess() && $record instanceof Dependencia;
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canAccess() && $record instanceof Dependencia;
+    }
+
+    public static function dependenciaForm(): array
+    {
+        return [
+            TextInput::make('codigo')->label('Código institucional')->required()->maxLength(50)
+                ->unique(table: Dependencia::class, column: 'codigo', ignoreRecord: true)
+                ->helperText('Identificador de la dependencia, por ejemplo SEC. EDUCACION. El código de radicación se asigna por separado.'),
+            TextInput::make('nombre')->label('Nombre de la dependencia')->required()->maxLength(255),
+            TextInput::make('sigla')->label('Sigla')->maxLength(120),
+            Select::make('tipo')->label('Tipo')->options(TipoDependencia::options())->required()
+                ->default(TipoDependencia::PorConfirmar->value),
+            Toggle::make('activo')->label('Dependencia activa')->default(true),
+        ];
     }
 
     public static function getEloquentQuery(): Builder
@@ -59,8 +89,13 @@ class CodigoRadicacionResource extends Resource
                 TextColumn::make('activo')->label('Activa')->badge()->formatStateUsing(fn (bool $state): string => $state ? 'Sí' : 'No'),
             ])
             ->recordActions([
+                EditAction::make()->label('Editar dependencia')->iconButton()->tooltip('Editar dependencia')->schema(static::dependenciaForm())
+                    ->authorize(fn (Dependencia $record): bool => static::canEdit($record)),
+                DeleteAction::make()->label('Eliminar dependencia')->iconButton()->tooltip('Eliminar dependencia')
+                    ->authorize(fn (Dependencia $record): bool => static::canDelete($record))
+                    ->modalDescription('La dependencia dejará de estar disponible para nuevas solicitudes. Las solicitudes anteriores se conservarán.'),
                 Action::make('asignar')
-                    ->label('Asignar código')
+                    ->label('Asignar código')->icon(Heroicon::OutlinedKey)->iconButton()->tooltip('Asignar código')
                     ->authorize(fn (): bool => auth()->user()?->puedeAsignarCodigoRadicacion() ?? false)
                     ->fillForm(fn (Dependencia $record): array => [
                         'codigo_radicacion' => $record->codigo_radicacion,

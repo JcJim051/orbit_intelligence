@@ -51,7 +51,7 @@ enum UserRole: string
             self::OdsReviewer => 'Revisa indicadores de resultado y propone o rechaza relaciones con indicadores ODS.',
             self::OdsValidator => 'Confirma las relaciones ODS propuestas por el equipo revisor.',
             self::InvestmentReviewer => 'Administra inversión y estructura PDD; opera únicamente las dependencias asignadas.',
-            self::InvestmentManager => 'Administra inversión, estructura PDD y seguimiento para todas las dependencias.',
+            self::InvestmentManager => 'Gestiona únicamente Bancos de proyectos: revisa solicitudes de todas las dependencias y administra códigos de radicación.',
             self::GoalTracking => 'Diligencia y envía el seguimiento de las dependencias asignadas.',
             self::InformationReviewer => 'Revisa fichas y series de indicadores territoriales, y actúa como Revisor ODS sobre las tareas asignadas.',
             self::Webmaster => 'Administra la publicación, orden y tableros del catálogo público sin modificar fichas ni series.',
@@ -107,9 +107,10 @@ enum UserRole: string
                 'Revisar construcción de metas resultado sin eliminar registros.',
             ],
             self::InvestmentManager => [
-                'Administrar cortes y reportes de todas las dependencias.',
-                'Crear y editar la estructura PDD sin eliminar registros.',
-                'Revisar, devolver, aprobar y cerrar seguimientos.',
+                'Consultar y revisar todas las solicitudes de banco.',
+                'Aceptar, devolver y eliminar solicitudes de banco.',
+                'Asignar y actualizar códigos de radicación de las dependencias.',
+                'Crear y administrar enlaces de seguimiento de bancos por dependencia.',
             ],
             self::GoalTracking => [
                 'Consultar únicamente las dependencias asignadas.',

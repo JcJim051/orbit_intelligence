@@ -37,7 +37,7 @@ class DependenciaSeeder extends Seeder
                 continue;
             }
 
-            Dependencia::query()->updateOrCreate(
+            Dependencia::withTrashed()->updateOrCreate(
                 ['codigo' => trim((string) $data['codigo'])],
                 [
                     'nombre' => trim((string) $data['nombre']),

@@ -74,6 +74,7 @@ class BankRequestTest extends TestCase
         $response = $this->post(route('banks.store'), [
             'codigo' => 'EDU-2026',
             'procedure_type' => $procedureType,
+            'contract_type' => $procedureType === 'bank_certificate' ? 'other' : null,
             'subject' => 'Solicitud de banco',
             'official_name' => 'Funcionario de prueba',
             'email' => 'Funcionario@example.com',
@@ -335,6 +336,56 @@ class BankRequestTest extends TestCase
         $request = BankRequest::factory()->create(['procedure_type' => null]);
         $this->post(route('banks.status'), ['lookup' => $request->numero_seguimiento])->assertRedirectToRoute('banks.status.create');
         $this->get(route('banks.status.create'))->assertOk()->assertSee('No registrado');
+    }
+
+    #[TestWith(['cps', null, 'contract_reference', 'Ingrese la referencia del CPS.'])]
+    #[TestWith([null, null, 'contract_type', 'Indique si la solicitud corresponde a CPS u otro.'])]
+    #[TestWith(['invalid', null, 'contract_type', 'Seleccione CPS u Otro.'])]
+    #[TestWith(['cps', 151, 'contract_reference', 'La referencia no puede superar los 150 caracteres.'])]
+    public function test_bank_certificate_rejects_invalid_contract_details(?string $type, ?int $referenceLength, string $field, string $message): void
+    {
+        Storage::fake('local');
+        Mail::fake();
+        $this->dependencia();
+        $this->post(route('banks.store'), [
+            'codigo' => 'EDU-2026', 'procedure_type' => 'bank_certificate',
+            'contract_type' => $type, 'contract_reference' => $referenceLength ? str_repeat('x', $referenceLength) : null,
+            'subject' => 'Certificado', 'official_name' => 'Prueba', 'email' => 'prueba@example.com',
+            'bank_file' => UploadedFile::fake()->create('banco.pdf', 10, 'application/pdf'),
+        ])->assertSessionHasErrors([$field => $message]);
+        $this->assertDatabaseCount('bank_requests', 0);
+        $this->assertSame([], Storage::disk('local')->allFiles());
+        Mail::assertNothingSent();
+    }
+
+    #[TestWith(['bank_certificate', 'cps', 'CPS-PRIVADO-2026', 'cps', 'CPS-PRIVADO-2026'])]
+    #[TestWith(['bank_certificate', 'other', null, 'other', null])]
+    #[TestWith(['bank_certificate', 'other', 'OTRO-2026', 'other', 'OTRO-2026'])]
+    #[TestWith(['project_registration', 'cps', 'IGNORAR', null, null])]
+    #[TestWith(['technical_opinion', 'cps', 'IGNORAR', null, null])]
+    #[TestWith(['budget_certificate', 'cps', 'IGNORAR', null, null])]
+    public function test_contract_details_are_saved_only_for_bank_certificates_and_hidden_from_public_lookup(string $procedure, string $type, ?string $reference, ?string $storedType, ?string $storedReference): void
+    {
+        Storage::fake('local');
+        Mail::fake();
+        $this->dependencia();
+        $this->post(route('banks.store'), [
+            'codigo' => 'EDU-2026', 'procedure_type' => $procedure,
+            'contract_type' => $type, 'contract_reference' => $reference,
+            'subject' => 'Certificado', 'official_name' => 'Prueba', 'email' => 'prueba@example.com',
+            'bank_file' => UploadedFile::fake()->create('banco.pdf', 10, 'application/pdf'),
+        ])->assertRedirectToRoute('banks.create')->assertSessionHasNoErrors();
+        $record = BankRequest::sole();
+        $this->assertSame($storedType, $record->contract_type);
+        $this->assertSame($storedReference, $record->contract_reference);
+        Storage::disk('local')->assertExists($record->file_path);
+        Mail::assertSent(SolicitudRecibida::class);
+        $this->post(route('banks.status'), ['lookup' => $record->numero_seguimiento])->assertRedirectToRoute('banks.status.create');
+        $response = $this->get(route('banks.status.create'))->assertOk();
+        $this->assertArrayNotHasKey('contract_reference', $response->viewData('resultado'));
+        if ($reference !== null) {
+            $response->assertDontSee($reference);
+        }
     }
 
     private function dependencia(string $nombre = 'Secretaría de Educación', string $codigo = 'EDU-2026'): Dependencia

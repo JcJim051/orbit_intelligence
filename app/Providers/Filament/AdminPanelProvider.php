@@ -45,7 +45,7 @@ class AdminPanelProvider extends PanelProvider
             ->homeUrl(function (): string {
                 $user = auth()->user();
 
-                if ($user instanceof User && $user->isBankReviewer()) {
+                if ($user instanceof User && $user->hasDedicatedBankRole()) {
                     return BankRequestResource::getUrl();
                 }
 
@@ -106,7 +106,7 @@ class AdminPanelProvider extends PanelProvider
     {
         $hasDedicatedInvestmentRole = auth()->user()?->hasDedicatedInvestmentRole() ?? false;
         $isGoalTracking = auth()->user()?->isGoalTracking() ?? false;
-        $isBankReviewer = auth()->user()?->isBankReviewer() ?? false;
+        $hasDedicatedBankRole = auth()->user()?->hasDedicatedBankRole() ?? false;
 
         $groups = [
             NavigationGroup::make('Inteligencia geográfica')
@@ -135,7 +135,7 @@ class AdminPanelProvider extends PanelProvider
                 ->collapsed(false),
         ];
 
-        if (! $hasDedicatedInvestmentRole && ! $isGoalTracking && ! $isBankReviewer) {
+        if (! $hasDedicatedInvestmentRole && ! $isGoalTracking && ! $hasDedicatedBankRole) {
             array_unshift($groups,
                 NavigationGroup::make('Actas y compromisos')
                     ->icon(Heroicon::OutlinedClipboardDocumentCheck)
@@ -164,8 +164,8 @@ class AdminPanelProvider extends PanelProvider
         $isGoalTracking = fn (): bool => auth()->user()?->isGoalTracking() ?? false;
         $informationIndicatorsAccess = fn (): bool => auth()->user()?->canAccessTerritorialIndicators() ?? false;
         $isInformationReviewer = fn (): bool => auth()->user()?->isInformationReviewer() ?? false;
-        $isBankReviewer = fn (): bool => auth()->user()?->isBankReviewer() ?? false;
-        $generalAccess = fn (): bool => ! (auth()->user()?->isDedicatedOdsReviewer() ?? false) && ! $hasDedicatedInvestmentRole() && ! $isGoalTracking() && ! $isInformationReviewer() && ! $isBankReviewer();
+        $hasDedicatedBankRole = fn (): bool => auth()->user()?->hasDedicatedBankRole() ?? false;
+        $generalAccess = fn (): bool => ! (auth()->user()?->isDedicatedOdsReviewer() ?? false) && ! $hasDedicatedInvestmentRole() && ! $isGoalTracking() && ! $isInformationReviewer() && ! $hasDedicatedBankRole();
         $goalsOperationalAccess = fn (): bool => (auth()->user()?->canAccessManagementGoals() ?? false) && ! (auth()->user()?->isDedicatedOdsReviewer() ?? false) && ! $isInformationReviewer();
         $goalsCatalogAccess = fn (): bool => $goalsOperationalAccess() && ! $isGoalTracking();
         $pddStructureAccess = fn (): bool => (auth()->user()?->canManageFullPddStructure() ?? false) || ($goalsCatalogAccess() && ! $isGoalTracking());

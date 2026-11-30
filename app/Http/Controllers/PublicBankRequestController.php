@@ -73,6 +73,8 @@ class PublicBankRequestController extends Controller
             $request->file('bank_file'),
             $request->file('annex_file'),
             $request->validated('procedure_type'),
+            $request->validated('contract_type'),
+            $request->validated('contract_reference'),
         );
 
         $request->session()->forget('bank_codigo');

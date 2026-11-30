@@ -112,3 +112,25 @@ procedureType?.addEventListener('change', () => {
         ? procedureType.selectedOptions[0].textContent.trim()
         : 'Seleccione el servicio que necesita solicitar.';
 });
+
+
+const contractType = document.querySelector('#contract_type');
+const contractReference = document.querySelector('#contract_reference');
+function updateContractFields() {
+    const applicable = procedureType?.value === 'bank_certificate';
+    document.querySelectorAll('[data-contract-field]').forEach((field) => { field.hidden = !applicable; });
+    if (contractType) {
+        contractType.disabled = !applicable;
+        contractType.required = applicable;
+    }
+    if (contractReference) {
+        contractReference.disabled = !applicable;
+        contractReference.required = applicable && contractType?.value === 'cps';
+    }
+    const requiredMark = document.querySelector('#contract-reference-required');
+    if (requiredMark) requiredMark.hidden = !contractReference?.required;
+}
+procedureType?.addEventListener('change', updateContractFields);
+contractType?.addEventListener('change', updateContractFields);
+contractType?.form?.addEventListener('reset', () => { queueMicrotask(updateContractFields); });
+updateContractFields();
