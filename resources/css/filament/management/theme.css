@@ -505,3 +505,42 @@ html.dark .banco-decisiones button.es-devolver { background: #fdecec; border-col
     width: 100%;
     background: rgb(226 232 240);
 }
+
+
+.bank-table-loading {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 16px;
+    padding: 24px;
+    background: rgb(0 0 0 / 20%);
+}
+.bank-table-loading .navigation-spinner {
+    display: block;
+    flex: 0 0 56px;
+    width: 56px;
+    height: 56px;
+    box-sizing: border-box;
+    border: 5px solid #fff;
+    border-top-color: #0943b5;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 0 8px #fff;
+    animation: bank-table-loading-spin .8s linear infinite;
+}
+.bank-table-loading-message {
+    max-width: 36rem;
+    padding: 12px 20px;
+    border-radius: 6px;
+    background: #fff;
+    color: #2b2f38;
+    text-align: center;
+    box-shadow: 0 2px 12px #0002;
+}
+@keyframes bank-table-loading-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+    .bank-table-loading .navigation-spinner { animation: none; }
+}

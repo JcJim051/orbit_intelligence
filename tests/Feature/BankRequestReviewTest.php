@@ -424,6 +424,19 @@ class BankRequestReviewTest extends TestCase
         }
     }
 
+    #[TestWith(['/gestion/solicitudes-banco'])]
+    #[TestWith(['/gestion/codigos-radicacion'])]
+    #[TestWith(['/gestion/enlaces-banco'])]
+    public function test_bank_tables_include_the_scoped_pagination_loading_overlay(string $url): void
+    {
+        $manager = User::factory()->create(['role' => UserRole::InvestmentManager]);
+        $this->actingAs($manager)->get($url)->assertOk()
+            ->assertSee('data-bank-table-loading', false)
+            ->assertSee('wire:loading.delay.flex', false)
+            ->assertSee('Cargando contenido…');
+        $this->get('/gestion')->assertOk()->assertDontSee('data-bank-table-loading', false);
+    }
+
     private function revisor(Dependencia $dependencia): User
     {
         $revisor = User::factory()->create(['role' => UserRole::BankReviewer]);
