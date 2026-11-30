@@ -6,6 +6,7 @@ use App\Enums\BankRequestStatus;
 use App\Enums\UserRole;
 use App\Filament\Pages\Workspace;
 use App\Filament\Resources\BankRequestResource;
+use App\Filament\Resources\BankRequestResource\Pages\ListBankRequests;
 use App\Filament\Resources\BankRequestResource\Pages\ViewBankRequest;
 use App\Filament\Resources\CodigoRadicacionResource\Pages\ListCodigosRadicacion;
 use App\Mail\Bancos\EstadoActualizado;
@@ -193,7 +194,7 @@ class BankRequestReviewTest extends TestCase
             ->assertOk()
             ->assertSee('Vista previa')
             ->assertSee('Descargar')
-            ->assertSee('data-pdf-preview', false);
+            ->assertSee('data-pdf-preview="'.route('banks.files.download', ['archivo' => $archivo, 'inline' => 1], false).'"', false);
 
         Storage::disk('local')->put('bank-requests/formato.pdf', '<html></html>');
         $this->get(route('banks.files.download', ['archivo' => $archivo, 'inline' => 1]))->assertStatus(415);
@@ -276,19 +277,18 @@ class BankRequestReviewTest extends TestCase
         $this->assertFalse(Gate::forUser($user)->allows('deleteAny', BankRequest::class));
     }
 
-    public function test_investment_manager_opens_only_banks_and_cannot_open_other_workspaces(): void
+    public function test_investment_manager_keeps_investment_access_and_bank_management(): void
     {
         $gerente = User::factory()->create(['role' => UserRole::InvestmentManager]);
-        $this->actingAs($gerente)->get('/gestion')->assertRedirect(BankRequestResource::getUrl());
+        $this->actingAs($gerente)->get('/gestion')->assertOk()->assertSee('Seguimiento a metas');
         $this->get('/gestion/solicitudes-banco')->assertOk()
-            ->assertSee('Dependencias y códigos')->assertDontSee('Estructura plan PDD')
-            ->assertDontSee('Seguimiento a metas')->assertDontSee('Consultar actas');
-        foreach (['reporte-mensual', 'pilares', 'actas', 'inversion'] as $workspace) {
-            $this->get(Workspace::getUrl(['workspace' => $workspace]))->assertForbidden();
-        }
-        $this->get('/gestion/metas')->assertForbidden();
-        $this->get('/gestion/inversion-publica')->assertForbidden();
-        $this->get('/gestion/actas')->assertForbidden();
+            ->assertSee('Dependencias y códigos')->assertSee('Enlaces de seguimiento')
+            ->assertSee('Estructura plan PDD')->assertSee('Seguimiento a metas');
+        $this->get(Workspace::getUrl(['workspace' => 'pilares']))->assertOk();
+        $this->get('/gestion/metas')->assertOk();
+        $this->get('/gestion/codigos-radicacion')->assertOk();
+        $this->get('/gestion/enlaces-banco')->assertOk();
+        $this->get('/gestion/usuarios')->assertForbidden();
     }
 
     #[TestWith(['investment_manager'])]
@@ -402,6 +402,26 @@ class BankRequestReviewTest extends TestCase
         $this->seed(DependenciaSeeder::class);
         $this->assertSoftDeleted($dependencia);
         $this->assertDatabaseCount('dependencias', 27);
+    }
+
+    #[TestWith(['admin'])]
+    #[TestWith(['investment_manager'])]
+    #[TestWith(['bank_reviewer'])]
+    public function test_refresh_loads_new_requests_and_keeps_dependency_access_scope(string $role): void
+    {
+        [$propia, $ajena] = $this->dependencias();
+        $user = User::factory()->create(['role' => UserRole::from($role)]);
+        $user->dependencias()->attach($propia);
+        $anterior = $this->solicitud($propia, 'BP-2026-ANTERIOR');
+        $page = Livewire::actingAs($user)->test(ListBankRequests::class)->assertCanSeeTableRecords([$anterior]);
+        $nueva = $this->solicitud($propia, 'BP-2026-NUEVA');
+        $otra = $this->solicitud($ajena, 'BP-2026-OTRA');
+        $page->callAction('actualizar')->assertHasNoActionErrors()->assertCanSeeTableRecords([$nueva]);
+        if ($role === 'bank_reviewer') {
+            $page->assertCanNotSeeTableRecords([$otra]);
+        } else {
+            $page->assertCanSeeTableRecords([$otra]);
+        }
     }
 
     private function revisor(Dependencia $dependencia): User

@@ -1,5 +1,6 @@
 import * as pdfjs from 'pdfjs-dist';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?worker&url';
+import { obtenerDocumentoPdf, PdfSourceError } from './pdf-document-source.js';
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 export function prepararPdf(visor) {
@@ -7,7 +8,7 @@ export function prepararPdf(visor) {
     const superficie = visor.querySelector('[data-pdf-page]');
     const texto = visor.querySelector('[data-pdf-text]');
     const controles = [...visor.querySelectorAll('[data-pdf-action]')];
-    let carga, documento, pagina = 1, zoom = 1, turno = 0, render, origen;
+    let peticion, carga, documento, pagina = 1, zoom = 1, turno = 0, render, origen;
     const actualizar = () => {
         controles.forEach(b => b.disabled = !documento ||
             (b.dataset.pdfAction === 'prev' && pagina === 1) ||
@@ -17,6 +18,8 @@ export function prepararPdf(visor) {
     };
     const limpiar = () => {
         turno++;
+        peticion?.abort();
+        peticion = undefined;
         render?.cancel();
         carga?.destroy().catch(() => {});
         carga = documento = render = undefined;
@@ -71,7 +74,10 @@ export function prepararPdf(visor) {
         visor.showModal();
         const actual = turno;
         try {
-            carga = pdfjs.getDocument({ url: boton.dataset.pdfPreview });
+            peticion = new AbortController();
+            const data = await obtenerDocumentoPdf(boton.dataset.pdfPreview, { signal: peticion.signal });
+            if (actual !== turno) return;
+            carga = pdfjs.getDocument({ data });
             const pdf = await carga.promise;
             if (actual !== turno) return;
             documento = pdf;
@@ -79,7 +85,8 @@ export function prepararPdf(visor) {
             await dibujar();
         } catch (error) {
             console.error("No se pudo cargar el documento PDF:", error);
-            if (actual === turno) estado.textContent = 'No se pudo abrir la vista previa del PDF. Cierra esta ventana y vuelve a seleccionar Vista previa para intentarlo de nuevo, o usa Descargar.';
+            if (actual === turno) estado.textContent = error instanceof PdfSourceError ? error.message
+                : 'No se pudo iniciar la vista previa del PDF. Recargue la página y vuelva a intentarlo, o use Descargar.';
         }
     };
     const accion = event => {

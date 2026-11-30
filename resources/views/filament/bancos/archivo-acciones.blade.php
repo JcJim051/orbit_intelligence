@@ -4,11 +4,11 @@
         @if ($archivo->esPdf())
             <button
                 type="button"
-                data-pdf-preview="{{ route('banks.files.download', ['archivo' => $archivo, 'inline' => 1]) }}"
+                data-pdf-preview="{{ route('banks.files.download', ['archivo' => $archivo, 'inline' => 1], false) }}"
                 data-document-name="{{ $archivo->original_filename }}"
-                data-download-url="{{ route('banks.files.download', $archivo) }}"
+                data-download-url="{{ route('banks.files.download', $archivo, false) }}"
             >Vista previa</button>
         @endif
-        <a href="{{ route('banks.files.download', $archivo) }}">Descargar</a>
+        <a href="{{ route('banks.files.download', $archivo, false) }}">Descargar</a>
     </span>
 </span>
