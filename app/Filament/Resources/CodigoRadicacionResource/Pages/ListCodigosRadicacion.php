@@ -4,14 +4,21 @@ namespace App\Filament\Resources\CodigoRadicacionResource\Pages;
 
 use App\Filament\Resources\CodigoRadicacionResource;
 use App\Models\Dependencia;
+use App\Services\Bancos\IntercambioDependenciasBanco;
 use App\Services\Bancos\RadicacionBanco;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ListCodigosRadicacion extends ListRecords
 {
@@ -23,6 +30,40 @@ class ListCodigosRadicacion extends ListRecords
             CreateAction::make()->label('Crear dependencia')
                 ->authorize(fn (): bool => CodigoRadicacionResource::canCreate())
                 ->schema(CodigoRadicacionResource::dependenciaForm()),
+            ActionGroup::make([
+                Action::make('exportarDependencias')->label('Exportar CSV')->icon(Heroicon::OutlinedArrowDownTray)
+                    ->authorize(fn (): bool => CodigoRadicacionResource::canAccess())
+                    ->action(function (IntercambioDependenciasBanco $intercambio): StreamedResponse {
+                        $csv = $intercambio->exportar(auth()->user());
+
+                        return response()->streamDownload(fn () => print ($csv), 'dependencias-bancos.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+                    }),
+                Action::make('importarDependencias')->label('Importar CSV')->icon(Heroicon::OutlinedArrowUpTray)
+                    ->authorize(fn (): bool => CodigoRadicacionResource::canAccess())
+                    ->modalHeading('Importar dependencias y códigos')
+                    ->modalDescription('Crea o actualiza por código institucional. No elimina dependencias ni modifica asignaciones de usuarios. Los códigos de radicación vacíos conservan el valor existente.')
+                    ->schema([
+                        FileUpload::make('archivo')->label('Archivo CSV UTF-8')->required()->disk('local')
+                            ->directory('bank-dependencies-imports')->visibility('private')->maxSize(2048)
+                            ->acceptedFileTypes(['text/csv', 'text/plain', 'application/csv', 'application/vnd.ms-excel'])
+                            ->rules(['extensions:csv']),
+                    ])
+                    ->action(function (array $data, IntercambioDependenciasBanco $intercambio): void {
+                        $archivo = (string) $data['archivo'];
+                        abort_unless(str_starts_with($archivo, 'bank-dependencies-imports/') && ! str_contains($archivo, '..'), 422);
+                        try {
+                            $resultado = $intercambio->importar(auth()->user(), Storage::disk('local')->path($archivo));
+                            Notification::make()->title('Importación completada')
+                                ->body("Dependencias creadas: {$resultado['creadas']}. Actualizadas: {$resultado['actualizadas']}.")
+                                ->success()->send();
+                        } catch (ValidationException $exception) {
+                            Notification::make()->title('No se importó el archivo')
+                                ->body(collect($exception->errors())->flatten()->implode(' '))->danger()->send();
+                        } finally {
+                            Storage::disk('local')->delete($archivo);
+                        }
+                    }),
+            ])->label('Importar / exportar')->icon(Heroicon::OutlinedArrowsRightLeft)->button(),
             Action::make('registrarCodigo')
                 ->label('Registrar código')
                 ->modalHeading('Registrar código de radicación')
