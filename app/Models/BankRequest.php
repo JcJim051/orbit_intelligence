@@ -20,6 +20,9 @@ class BankRequest extends Model
         'numero_seguimiento',
         'dependencia_id',
         'secretariat',
+        'procedure_type',
+        'contract_type',
+        'contract_reference',
         'subject',
         'official_name',
         'email',
@@ -29,6 +32,8 @@ class BankRequest extends Model
         'file_mime_type',
         'file_size',
     ];
+
+    protected $hidden = ['contract_reference'];
 
     protected function casts(): array
     {
@@ -40,7 +45,7 @@ class BankRequest extends Model
 
     public function dependencia(): BelongsTo
     {
-        return $this->belongsTo(Dependencia::class);
+        return $this->belongsTo(Dependencia::class)->withTrashed();
     }
 
     public function files(): HasMany

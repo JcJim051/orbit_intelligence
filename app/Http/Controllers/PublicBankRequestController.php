@@ -33,6 +33,7 @@ class PublicBankRequestController extends Controller
         $dependencia = is_string($codigo) ? $this->radicacion->identificar($codigo) : null;
 
         return view('banks.create', [
+            'procedureTypes' => config('bank_requests.procedure_types'),
             'dependencia' => $dependencia,
             'codigo' => $dependencia ? $this->radicacion->normalizarCodigo((string) $codigo) : null,
         ]);
@@ -71,6 +72,9 @@ class PublicBankRequestController extends Controller
             $request->validated('email'),
             $request->file('bank_file'),
             $request->file('annex_file'),
+            $request->validated('procedure_type'),
+            $request->validated('contract_type'),
+            $request->validated('contract_reference'),
         );
 
         $request->session()->forget('bank_codigo');
@@ -190,6 +194,7 @@ class PublicBankRequestController extends Controller
             'status_value' => $solicitud->status->value,
             'secretariat' => $solicitud->secretariat,
             'subject' => $solicitud->subject,
+            'procedure_type' => config('bank_requests.procedure_types')[$solicitud->procedure_type] ?? 'No registrado',
             'filename' => $formato->original_filename ?? $solicitud->original_filename,
             'annex_filename' => $anexo?->original_filename,
             'file_size' => round(($formato->file_size ?? $solicitud->file_size) / 1024 / 1024, 2),

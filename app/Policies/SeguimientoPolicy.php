@@ -10,7 +10,7 @@ class SeguimientoPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->veTodosLosSectores() || $user->dependenciaIdsAsignadas() !== [];
+        return ! $user->hasDedicatedBankRole() && ($user->veTodosLosSectores() || $user->dependenciaIdsAsignadas() !== []);
     }
 
     public function view(User $user, Seguimiento $seguimiento): bool
@@ -35,13 +35,13 @@ class SeguimientoPolicy
 
     public function importarHistorico(User $user, Seguimiento $seguimiento): bool
     {
-        return in_array($user->role, [UserRole::Admin, UserRole::InvestmentReviewer, UserRole::InvestmentManager], true)
+        return in_array($user->role, [UserRole::Admin, UserRole::InvestmentReviewer], true)
             && ! $seguimiento->estaCerrado();
     }
 
     public function cerrar(User $user, Seguimiento $seguimiento): bool
     {
-        return in_array($user->role, [UserRole::Admin, UserRole::Manager, UserRole::SiidManager, UserRole::InvestmentReviewer, UserRole::InvestmentManager], true)
+        return in_array($user->role, [UserRole::Admin, UserRole::Manager, UserRole::SiidManager, UserRole::InvestmentReviewer], true)
             && ! $seguimiento->estaCerrado();
     }
 }

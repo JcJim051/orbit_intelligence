@@ -22,6 +22,11 @@ class Actas extends Page
 
     protected string $view = 'filament.pages.module';
 
+    public static function canAccess(): bool
+    {
+        return ! (auth()->user()?->hasDedicatedBankRole() ?? false);
+    }
+
     /** @return array<string, mixed> */
     public function getViewData(): array
     {

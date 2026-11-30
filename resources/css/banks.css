@@ -1003,3 +1003,8 @@ body.hc .bank-consult-page .bank-correction .bank-upload-area input[type=file] {
     .bank-consult-page .lookup-form button { justify-self: end; }
     .bank-consult-page .bank-result-header, .bank-consult-page .bank-result-body, .bank-consult-page .bank-correction { padding-left: 16px; padding-right: 16px; }
 }
+
+.bank-procedure-help { margin: 6px 0 0; font-size: .75rem; line-height: 1.5; color: #526174; overflow-wrap: anywhere; }
+body.hc .bank-procedure-help { color: #fff; }
+
+.bank-fields [data-contract-field][hidden] { display: none; }

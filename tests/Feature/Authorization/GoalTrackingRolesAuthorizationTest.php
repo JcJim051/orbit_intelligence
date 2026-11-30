@@ -55,7 +55,7 @@ class GoalTrackingRolesAuthorizationTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_admin_investment_is_scoped_and_manager_investment_is_global(): void
+    public function test_admin_investment_is_scoped_and_bank_manager_cannot_access_tracking(): void
     {
         $assigned = Dependencia::factory()->create(['nombre' => 'Dependencia asignada']);
         $other = Dependencia::factory()->create(['nombre' => 'Dependencia global']);
@@ -67,8 +67,8 @@ class GoalTrackingRolesAuthorizationTest extends TestCase
         $this->assertFalse($adminInvestment->puedeAccederDependenciaSeguimiento($other->id));
         $this->assertTrue($adminInvestment->puedeRevisarDependenciaSeguimiento($assigned->id));
         $this->assertFalse($adminInvestment->puedeRevisarDependenciaSeguimiento($other->id));
-        $this->assertTrue($managerInvestment->puedeAccederDependenciaSeguimiento($assigned->id));
-        $this->assertTrue($managerInvestment->puedeAccederDependenciaSeguimiento($other->id));
+        $this->assertFalse($managerInvestment->puedeAccederDependenciaSeguimiento($assigned->id));
+        $this->assertFalse($managerInvestment->puedeAccederDependenciaSeguimiento($other->id));
 
         $this->actingAs($adminInvestment)
             ->get(Workspace::getUrl(['workspace' => 'seguimiento-dependencia', 'record' => $other->id]))
@@ -76,7 +76,7 @@ class GoalTrackingRolesAuthorizationTest extends TestCase
 
         $this->actingAs($managerInvestment)
             ->get(Workspace::getUrl(['workspace' => 'seguimiento-dependencia', 'record' => $other->id]))
-            ->assertOk();
+            ->assertForbidden();
     }
 
     public function test_scoped_assignments_are_preserved_when_role_changes(): void

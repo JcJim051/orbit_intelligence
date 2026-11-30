@@ -35,14 +35,14 @@ class Home extends FilamentDashboard
 
     public function mount(): void
     {
-        if (auth()->user()?->isBankReviewer()) {
+        if (auth()->user()?->hasDedicatedBankRole()) {
             $this->redirect(BankRequestResource::getUrl());
         }
     }
 
     public static function shouldRegisterNavigation(): bool
     {
-        return ! (auth()->user()?->isBankReviewer() ?? false);
+        return ! (auth()->user()?->hasDedicatedBankRole() ?? false);
     }
 
     public function getTitle(): string|Htmlable
@@ -76,7 +76,7 @@ class Home extends FilamentDashboard
             ];
         }
 
-        if ($user->isBankReviewer()) {
+        if ($user->hasDedicatedBankRole()) {
             return [
                 'modules' => [],
                 'stats' => [],

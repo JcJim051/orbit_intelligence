@@ -58,6 +58,31 @@
                             @csrf
                             <input type="hidden" name="codigo" value="{{ $codigo }}">
                             <div class="bank-fields">
+                                <div class="field full">
+                                    <label for="procedure_type">Tipo de trámite <span aria-hidden="true">*</span></label>
+                                    <select id="procedure_type" name="procedure_type" required aria-describedby="procedure-type-help @error('procedure_type') procedure_type-error @enderror" @error('procedure_type') aria-invalid="true" @enderror>
+                                        <option value="">Seleccione el tipo de trámite</option>
+                                        @foreach ($procedureTypes as $code => $label)
+                                            <option value="{{ $code }}" @selected(old('procedure_type') === $code)>{{ $label }}</option>
+                                        @endforeach
+                                    </select>
+                                    <p id="procedure-type-help" class="bank-procedure-help">{{ $procedureTypes[old('procedure_type')] ?? 'Seleccione el servicio que necesita solicitar.' }}</p>
+                                    @error('procedure_type')<p class="field-error" id="procedure_type-error">{{ $message }}</p>@enderror
+                                </div>
+                                <div class="field" data-contract-field @if (old('procedure_type') !== 'bank_certificate') hidden @endif>
+                                    <label for="contract_type">¿Corresponde a CPS u otro? <span aria-hidden="true">*</span></label>
+                                    <select id="contract_type" name="contract_type" @required(old('procedure_type') === 'bank_certificate') @disabled(old('procedure_type') !== 'bank_certificate') @error('contract_type') aria-invalid="true" aria-describedby="contract_type-error" @enderror>
+                                        <option value="">Seleccione una opción</option>
+                                        <option value="cps" @selected(old('contract_type') === 'cps')>CPS</option>
+                                        <option value="other" @selected(old('contract_type') === 'other')>Otro</option>
+                                    </select>
+                                    @error('contract_type')<p class="field-error" id="contract_type-error">{{ $message }}</p>@enderror
+                                </div>
+                                <div class="field" data-contract-field @if (old('procedure_type') !== 'bank_certificate') hidden @endif>
+                                    <label for="contract_reference">Referencia <span id="contract-reference-required" aria-hidden="true" @if (old('contract_type') !== 'cps') hidden @endif>*</span></label>
+                                    <input id="contract_reference" name="contract_reference" type="text" value="{{ old('contract_reference') }}" maxlength="150" @required(old('procedure_type') === 'bank_certificate' && old('contract_type') === 'cps') @disabled(old('procedure_type') !== 'bank_certificate') aria-describedby="contract-reference-help @error('contract_reference') contract_reference-error @enderror" @error('contract_reference') aria-invalid="true" @enderror>
+                                    @error('contract_reference')<p class="field-error" id="contract_reference-error">{{ $message }}</p>@enderror
+                                </div>
                                 <div class="field">
                                     <label for="subject">Asunto <span aria-hidden="true">*</span></label>
                                     <input id="subject" name="subject" type="text" value="{{ old('subject') }}" maxlength="200" required @error('subject') aria-invalid="true" aria-describedby="subject-error" @enderror>
