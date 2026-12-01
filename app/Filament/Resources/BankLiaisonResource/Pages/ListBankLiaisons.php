@@ -13,11 +13,13 @@ class ListBankLiaisons extends ListRecords
 
     protected function getHeaderActions(): array
     {
+        $resource = static::getResource();
+
         return [
             CreateAction::make()->label('Crear enlace')->createAnother(false)
                 ->authorize(fn (): bool => auth()->user()?->puedeAdministrarEnlacesBanco() ?? false)
-                ->schema(BankLiaisonResource::enlaceForm(true))
-                ->using(fn (array $data): User => BankLiaisonResource::guardarEnlace($data)),
+                ->schema($resource::enlaceForm(true))
+                ->using(fn (array $data): User => $resource::guardarEnlace($data)),
         ];
     }
 }

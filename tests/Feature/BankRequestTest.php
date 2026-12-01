@@ -371,7 +371,7 @@ class BankRequestTest extends TestCase
     #[TestWith(['cps_new'])]
     #[TestWith(['cps_add'])]
     #[TestWith(['process'])]
-    public function test_certificate_form_shows_id_and_value_for_each_option(string $option): void
+    public function test_certificate_form_requires_id_only_for_cps_and_value_for_each_option(string $option): void
     {
         $this->dependencia();
 
@@ -381,8 +381,14 @@ class BankRequestTest extends TestCase
         ])->get(route('banks.create'))->assertOk()
             ->assertSeeInOrder(['CPS Nuevo', 'CPS Adición', 'Proceso'])
             ->assertSee('for="contract_reference">Cédula', false)
-            ->assertSee('inputmode="numeric" pattern="[0-9]+" required', false)
             ->assertSee('id="subject-label">Valor</span>', false);
+        $referencePattern = $option === 'process'
+            ? '/<input id="contract_reference"[^>]*disabled/'
+            : '/<input id="contract_reference"[^>]*required/';
+        $this->assertMatchesRegularExpression($referencePattern, $response->getContent());
+        if ($option === 'process') {
+            $this->assertMatchesRegularExpression('/id="contract-reference-field"\s+hidden/', $response->getContent());
+        }
         $this->assertMatchesRegularExpression('/<input id="subject"[^>]*inputmode="numeric"[^>]*pattern="\[0-9\]\+"/', $response->getContent());
     }
 
@@ -405,7 +411,6 @@ class BankRequestTest extends TestCase
 
     #[TestWith(['cps_new', null, 'contract_reference', 'Ingrese la cédula.'])]
     #[TestWith(['cps_add', null, 'contract_reference', 'Ingrese la cédula.'])]
-    #[TestWith(['process', null, 'contract_reference', 'Ingrese la cédula.'])]
     #[TestWith([null, '123456', 'contract_type', 'Seleccione el tipo de solicitud.'])]
     #[TestWith(['other', '123456', 'contract_type', 'Seleccione CPS Nuevo, CPS Adición o Proceso.'])]
     #[TestWith(['cps_new', '123ABC', 'contract_reference', 'La cédula debe contener únicamente dígitos.'])]
@@ -427,7 +432,8 @@ class BankRequestTest extends TestCase
 
     #[TestWith(['bank_certificate', 'cps_new', '00987654321', 'cps_new', '00987654321'])]
     #[TestWith(['bank_certificate', 'cps_add', '00987654321', 'cps_add', '00987654321'])]
-    #[TestWith(['bank_certificate', 'process', '00987654321', 'process', '00987654321'])]
+    #[TestWith(['bank_certificate', 'process', null, 'process', null])]
+    #[TestWith(['bank_certificate', 'process', 'IGNORAR', 'process', null])]
     #[TestWith(['project_registration', 'cps', 'IGNORAR', null, null])]
     #[TestWith(['technical_opinion', 'cps', 'IGNORAR', null, null])]
     #[TestWith(['budget_certificate', 'cps', 'IGNORAR', null, null])]
@@ -462,5 +468,18 @@ class BankRequestTest extends TestCase
             'codigo_radicacion' => $codigo,
             'activo' => true,
         ]);
+    }
+
+    public function test_returning_to_status_starts_a_new_empty_lookup(): void
+    {
+        $record = BankRequest::factory()->create();
+        $this->post(route('banks.status'), ['lookup' => $record->numero_seguimiento])
+            ->assertRedirectToRoute('banks.status.create');
+        $this->get(route('banks.status.create'))->assertOk()->assertSee($record->numero_seguimiento);
+        $this->get(route('banks.create'))->assertOk();
+        $this->get(route('banks.status.create'))->assertOk()
+            ->assertViewHas('resultado', null)
+            ->assertDontSee($record->numero_seguimiento)
+            ->assertSessionMissing('bank_consulta_numero');
     }
 }

@@ -47,16 +47,20 @@ class ListBankRequests extends ListRecords
             return parent::content($schema);
         }
 
-        $solicitudes = BankRequestResource::getEloquentQuery();
-        $conteo = $solicitudes->toBase()
+        $solicitudes = $this->applySearchToTableQuery(BankRequestResource::getEloquentQuery());
+        $dependencias = $this->dependenciasVisibles();
+        if (filled($this->getTableSearch())) {
+            $dependencias->whereIn('id', (clone $solicitudes)->select('dependencia_id'));
+        }
+        $conteo = (clone $solicitudes)->toBase()
             ->selectRaw('dependencia_id, count(*) as total')
             ->groupBy('dependencia_id')
             ->pluck('total', 'dependencia_id');
-        $tarjetas = $this->dependenciasVisibles()->orderBy('nombre')->get()
+        $tarjetas = $dependencias->orderBy('nombre')->get()
             ->map(fn (Dependencia $dependencia): array => [
                 'nombre' => $dependencia->nombre,
                 'total' => (int) ($conteo[$dependencia->getKey()] ?? 0),
-                'url' => BankRequestResource::getUrl(parameters: ['dependencia' => $dependencia->getKey()]),
+                'url' => BankRequestResource::getUrl(parameters: ['dependencia' => $dependencia->getKey(), 'search' => $this->getTableSearch()]),
             ]);
 
         if (auth()->user()?->veTodosLosBancos()) {
@@ -65,7 +69,7 @@ class ListBankRequests extends ListRecords
                 $tarjetas->push([
                     'nombre' => 'Sin dependencia activa',
                     'total' => $sinDependencia,
-                    'url' => BankRequestResource::getUrl(parameters: ['dependencia' => 'sin-dependencia']),
+                    'url' => BankRequestResource::getUrl(parameters: ['dependencia' => 'sin-dependencia', 'search' => $this->getTableSearch()]),
                 ]);
             }
         }
@@ -135,13 +139,26 @@ class ListBankRequests extends ListRecords
         return $query;
     }
 
+    public function refrescarSolicitudes(): void
+    {
+        $this->authorizeAccess();
+
+        if ($this->getMountedAction()) {
+            $this->skipRender();
+
+            return;
+        }
+
+        $this->flushCachedTableRecords();
+    }
+
     protected function getHeaderActions(): array
     {
         return [
             Action::make('dependencias')->label('Volver a dependencias')->icon(Heroicon::OutlinedArrowLeft)
                 ->url(BankRequestResource::getUrl())
                 ->visible(fn (): bool => $this->dependenciaSeleccionada !== ''),
-            Action::make('enlaces')->label('Gestionar enlaces')->icon(Heroicon::OutlinedUsers)
+            Action::make('enlaces')->label('Enlaces de formulación')->icon(Heroicon::OutlinedUsers)
                 ->url(BankLiaisonResource::getUrl())
                 ->visible(fn (): bool => $this->dependenciaSeleccionada === '' && BankLiaisonResource::canAccess()),
             Action::make('pendientesFirma')
@@ -149,8 +166,7 @@ class ListBankRequests extends ListRecords
                 ->url(BankRequestResource::getUrl(parameters: ['dependencia' => 'firma']))
                 ->visible(fn (): bool => $this->dependenciaSeleccionada === '' && (auth()->user()?->isInvestmentManager() ?? false)),
             Action::make('actualizar')->label('Actualizar')->icon(Heroicon::OutlinedArrowPath)
-                ->authorize(fn (): bool => auth()->user()?->puedeRevisarBancos() ?? false)
-                ->visible(fn (): bool => $this->dependenciaSeleccionada !== '')
+                ->authorize(fn (): bool => auth()->user()?->puedeConsultarBancos() ?? false)
                 ->action(function (): void {
                     $this->flushCachedTableRecords();
                 }),

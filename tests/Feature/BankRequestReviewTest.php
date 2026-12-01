@@ -95,7 +95,7 @@ class BankRequestReviewTest extends TestCase
         $this->actingAs($gerente)->get('/gestion/solicitudes-banco')->assertOk()
             ->assertSee($dependencia->nombre)->assertSee($vacia->nombre)
             ->assertSee('0 solicitudes')->assertSee('Sin dependencia activa')
-            ->assertSee('Gestionar enlaces');
+            ->assertSee('Enlaces de formulación')->assertSee('Enlaces de seguimiento');
         $this->get('/gestion/solicitudes-banco?dependencia='.$dependencia->id)->assertOk()
             ->assertSee('BP-2026-ASIGNADA')
             ->assertDontSee('BP-2026-HUERFANA');
@@ -132,11 +132,15 @@ class BankRequestReviewTest extends TestCase
             $page->set('activeTab', $tipo)
                 ->assertCanSeeTableRecords([$certificado])
                 ->assertCanNotSeeTableRecords([...$certificados->except($tipo)->values(), $otro]);
-            $this->actingAs($gerente)->get('/gestion/solicitudes-banco?'.http_build_query(['dependencia' => $dependencia->id, 'tab' => $tipo]))
+            $response = $this->actingAs($gerente)->get('/gestion/solicitudes-banco?'.http_build_query(['dependencia' => $dependencia->id, 'tab' => $tipo]))
                 ->assertOk()
-                ->assertSeeInOrder(['Dependencia', 'Tipo de solicitud', 'Valor', 'Cédula', 'Nombre', 'Estado', 'Radicado', 'Número de seguimiento'])
-                ->assertSee('0012345678')
+                ->assertSeeInOrder(['Dependencia', 'Tipo de solicitud', 'Valor', 'Nombre', 'Estado', 'Radicado', 'Número de seguimiento'])
                 ->assertSee('Abrir');
+            if ($tipo === 'process') {
+                $response->assertDontSee('0012345678');
+            } else {
+                $response->assertSee('Cédula')->assertSee('0012345678');
+            }
         }
 
         $page->set('activeTab', 'otros')
@@ -542,6 +546,7 @@ class BankRequestReviewTest extends TestCase
         $dependencia = Dependencia::factory()->create();
         $this->actingAs($manager)->get($url ?? '/gestion/solicitudes-banco?dependencia='.$dependencia->id)->assertOk()
             ->assertSee('data-bank-table-loading', false)
+            ->assertSee('data-bank-screen-loading', false)
             ->assertSee('wire:loading.delay.flex', false)
             ->assertSee('Cargando contenido…');
         $this->get('/gestion')->assertOk()->assertDontSee('data-bank-table-loading', false);

@@ -18,6 +18,7 @@ enum UserRole: string
     case InformationReviewer = 'information_reviewer';
     case Webmaster = 'webmaster';
     case BankReviewer = 'bank_reviewer';
+    case BankFollowup = 'bank_followup';
 
     public function label(): string
     {
@@ -35,7 +36,8 @@ enum UserRole: string
             self::GoalTracking => 'Seguimiento',
             self::InformationReviewer => 'Validador de información',
             self::Webmaster => 'Webmaster SIID',
-            self::BankReviewer => 'Revisor de bancos',
+            self::BankReviewer => 'Enlace de formulación',
+            self::BankFollowup => 'Enlace de seguimiento de bancos',
         };
     }
 
@@ -55,6 +57,7 @@ enum UserRole: string
             self::GoalTracking => 'Diligencia y envía el seguimiento de las dependencias asignadas.',
             self::InformationReviewer => 'Revisa fichas y series de indicadores territoriales, y actúa como Revisor ODS sobre las tareas asignadas.',
             self::Webmaster => 'Administra la publicación, orden y tableros del catálogo público sin modificar fichas ni series.',
+            self::BankFollowup => 'Consulta las solicitudes de banco de las dependencias asignadas, sin cambiar estados ni eliminar registros.',
             self::BankReviewer => 'Revisa los formatos de banco de las dependencias asignadas y no administra el resto de la plataforma.',
         };
     }
@@ -113,7 +116,7 @@ enum UserRole: string
                 'Consultar y revisar todas las solicitudes de banco.',
                 'Aceptar, devolver y eliminar solicitudes de banco.',
                 'Asignar y actualizar códigos de radicación de las dependencias.',
-                'Crear y administrar enlaces de seguimiento de bancos por dependencia.',
+                'Crear y administrar enlaces de formulación y seguimiento de bancos por dependencia.',
             ],
             self::GoalTracking => [
                 'Consultar únicamente las dependencias asignadas.',
@@ -130,6 +133,10 @@ enum UserRole: string
                 'Consultar el catálogo sincronizado de indicadores SIID.',
                 'Administrar visibilidad, etiqueta, orden, destacado y tablero.',
                 'Consultar sincronizaciones sin modificar fichas ni series.',
+            ],
+            self::BankFollowup => [
+                'Consultar las solicitudes de banco de las dependencias asignadas.',
+                'No cambia estados, elimina solicitudes ni administra otros módulos.',
             ],
             self::BankReviewer => [
                 'Consultar las solicitudes de banco de las dependencias asignadas.',

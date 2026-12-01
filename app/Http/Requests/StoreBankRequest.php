@@ -20,7 +20,7 @@ class StoreBankRequest extends FormRequest
             'codigo' => ['required', 'string', 'max:20'],
             'procedure_type' => ['required', 'string', Rule::in(array_keys(config('bank_requests.procedure_types')))],
             'contract_type' => ['exclude_unless:procedure_type,bank_certificate', 'required', 'string', Rule::in(array_keys(config('bank_requests.certificate_options')))],
-            'contract_reference' => ['exclude_unless:procedure_type,bank_certificate', 'required', 'string', 'max:150', 'regex:/\A[0-9]+\z/'],
+            'contract_reference' => ['exclude_unless:procedure_type,bank_certificate', 'exclude_unless:contract_type,cps_new,cps_add', 'required', 'string', 'max:150', 'regex:/\A[0-9]+\z/'],
             'subject' => [
                 'required',
                 'string',

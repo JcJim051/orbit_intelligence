@@ -40,7 +40,7 @@ class BankRequestResource extends Resource
 
     public static function canAccess(): bool
     {
-        return auth()->user()?->puedeRevisarBancos() ?? false;
+        return auth()->user()?->puedeConsultarBancos() ?? false;
     }
 
     public static function canCreate(): bool
@@ -53,7 +53,7 @@ class BankRequestResource extends Resource
         $query = parent::getEloquentQuery()->with('dependencia');
         $user = auth()->user();
 
-        if ($user instanceof User && $user->isBankReviewer()) {
+        if ($user instanceof User && $user->hasDedicatedBankRole()) {
             $ids = $user->dependenciaIdsAsignadas();
             $query->whereIn('dependencia_id', $ids === [] ? [0] : $ids);
         }
@@ -72,8 +72,11 @@ class BankRequestResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->searchable()
+            ->searchDebounce('250ms')
+            ->searchPlaceholder('Seguimiento, nombre, cédula, BPIN, valor o dependencia')
             ->columns([
-                TextColumn::make('dependencia.nombre')->label('Dependencia')->placeholder('Sin asignar')->searchable(),
+                TextColumn::make('dependencia.nombre')->label('Dependencia')->placeholder('Sin asignar')->searchable(['nombre', 'codigo']),
                 TextColumn::make('contract_type')->label('Tipo de solicitud')
                     ->visible(fn (ListBankRequests $livewire): bool => $livewire->activeTab !== 'otros')
                     ->formatStateUsing(fn (string $state): string => config('bank_requests.certificate_options')[$state]
@@ -88,8 +91,9 @@ class BankRequestResource extends Resource
                     'cps_new', 'cps_add', 'process' => 'Valor',
                     default => 'BPIN / Valor',
                 })->limit(40)->searchable(),
-                TextColumn::make('contract_reference')->label('Cédula')
-                    ->state(fn (BankRequest $record): ?string => isset(config('bank_requests.certificate_options')[$record->contract_type])
+                TextColumn::make('contract_reference')->label('Cédula')->searchable()
+                    ->visible(fn (ListBankRequests $livewire): bool => ! in_array($livewire->activeTab, ['process', 'otros'], true))
+                    ->state(fn (BankRequest $record): ?string => in_array($record->contract_type, ['cps_new', 'cps_add'], true)
                         && $record->procedure_type === 'bank_certificate' ? $record->contract_reference : null)
                     ->placeholder('—'),
                 TextColumn::make('official_name')->label('Nombre')->searchable(),

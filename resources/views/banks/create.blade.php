@@ -62,6 +62,7 @@
                                 $requiresBpin = in_array(old('procedure_type'), $bpinProcedureTypes, true);
                                 $isBankCertificate = old('procedure_type') === 'bank_certificate';
                                 $certificateOptions = config('bank_requests.certificate_options');
+                                $requiresCedula = $isBankCertificate && in_array(old('contract_type'), ['cps_new', 'cps_add'], true);
                                 $hasCertificateOption = $isBankCertificate && in_array(old('contract_type'), array_keys($certificateOptions), true);
                             @endphp
                             <div class="bank-fields">
@@ -86,9 +87,9 @@
                                     </select>
                                     @error('contract_type')<p class="field-error" id="contract_type-error">{{ $message }}</p>@enderror
                                 </div>
-                                <div class="field" id="contract-reference-field" @if (!$hasCertificateOption) hidden @endif>
+                                <div class="field" id="contract-reference-field" @if (!$requiresCedula) hidden @endif>
                                     <label for="contract_reference">Cédula <span aria-hidden="true">*</span></label>
-                                    <input id="contract_reference" name="contract_reference" type="text" value="{{ old('contract_reference') }}" maxlength="150" inputmode="numeric" pattern="[0-9]+" @required($hasCertificateOption) @disabled(!$hasCertificateOption) @error('contract_reference') aria-describedby="contract_reference-error" aria-invalid="true" @enderror>
+                                    <input id="contract_reference" name="contract_reference" type="text" value="{{ old('contract_reference') }}" maxlength="150" inputmode="numeric" pattern="[0-9]+" @required($requiresCedula) @disabled(!$requiresCedula) @error('contract_reference') aria-describedby="contract_reference-error" aria-invalid="true" @enderror>
                                     @error('contract_reference')<p class="field-error" id="contract_reference-error">{{ $message }}</p>@enderror
                                 </div>
                                 <div class="field" id="subject-field" @if ($isBankCertificate && !$hasCertificateOption) hidden @endif>

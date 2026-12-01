@@ -27,7 +27,9 @@
         @if ($solicitud->procedure_type === 'bank_certificate')
             @php $certificateOption = config('bank_requests.certificate_options')[$solicitud->contract_type] ?? null; @endphp
             <div><dt>Tipo de solicitud</dt><dd>{{ $certificateOption ?? match ($solicitud->contract_type) { 'cps' => 'CPS', 'other' => 'Otro', default => 'No registrado' } }}</dd></div>
-            <div><dt>{{ $certificateOption ? 'Cédula' : 'Referencia' }}</dt><dd>{{ $solicitud->contract_reference ?? 'No registrada' }}</dd></div>
+            @if ($solicitud->contract_type !== 'process')
+                <div><dt>{{ $certificateOption ? 'Cédula' : 'Referencia' }}</dt><dd>{{ $solicitud->contract_reference ?? 'No registrada' }}</dd></div>
+            @endif
         @endif
         <div><dt>Dependencia</dt><dd>{{ $solicitud->dependencia?->nombre ?? 'Sin dependencia' }}</dd></div>
         <div><dt>Funcionario de la secretaría</dt><dd>{{ $solicitud->official_name }}</dd></div>

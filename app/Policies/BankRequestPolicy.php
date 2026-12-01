@@ -9,12 +9,12 @@ class BankRequestPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->puedeRevisarBancos();
+        return $user->puedeConsultarBancos();
     }
 
     public function view(User $user, BankRequest $bankRequest): bool
     {
-        if (! $user->puedeRevisarBancos()) {
+        if (! $user->puedeConsultarBancos()) {
             return false;
         }
 
@@ -38,7 +38,7 @@ class BankRequestPolicy
 
     public function update(User $user, BankRequest $bankRequest): bool
     {
-        return $this->view($user, $bankRequest);
+        return $user->puedeRevisarBancos() && $this->view($user, $bankRequest);
     }
 
     public function enviarAFirma(User $user, BankRequest $bankRequest): bool

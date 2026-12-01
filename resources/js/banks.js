@@ -128,9 +128,10 @@ function updateProcedureFields() {
     contractTypeField.hidden = !isBankCertificate;
     contractType.disabled = !isBankCertificate;
     contractType.required = isBankCertificate;
-    contractReferenceField.hidden = !hasCertificateOption;
-    contractReference.disabled = !hasCertificateOption;
-    contractReference.required = hasCertificateOption;
+    const requiresCedula = isBankCertificate && ['cps_new', 'cps_add'].includes(contractType.value);
+    contractReferenceField.hidden = !requiresCedula;
+    contractReference.disabled = !requiresCedula;
+    contractReference.required = requiresCedula;
     subjectField.hidden = isBankCertificate && !hasCertificateOption;
     subject.disabled = subjectField.hidden;
     subject.required = !subjectField.hidden;

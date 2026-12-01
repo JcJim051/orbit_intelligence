@@ -27,15 +27,17 @@ class BankLiaisonResource extends Resource
 {
     protected static ?string $model = User::class;
 
+    protected static UserRole $liaisonRole = UserRole::BankReviewer;
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUsers;
 
     protected static string|UnitEnum|null $navigationGroup = 'Bancos de proyectos';
 
-    protected static ?string $navigationLabel = 'Enlaces de seguimiento';
+    protected static ?string $navigationLabel = 'Enlaces de formulación';
 
-    protected static ?string $modelLabel = 'enlace de seguimiento';
+    protected static ?string $modelLabel = 'enlace de formulación';
 
-    protected static ?string $pluralModelLabel = 'Enlaces de seguimiento';
+    protected static ?string $pluralModelLabel = 'Enlaces de formulación';
 
     protected static ?string $slug = 'enlaces-banco';
 
@@ -53,7 +55,7 @@ class BankLiaisonResource extends Resource
 
     public static function canEdit(Model $record): bool
     {
-        return static::canAccess() && $record instanceof User && $record->isBankReviewer();
+        return static::canAccess() && $record instanceof User && $record->role === static::$liaisonRole;
     }
 
     public static function canDelete(Model $record): bool
@@ -68,7 +70,7 @@ class BankLiaisonResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->where('role', UserRole::BankReviewer)->with('dependencias');
+        return parent::getEloquentQuery()->where('role', static::$liaisonRole)->with('dependencias');
     }
 
     public static function table(Table $table): Table
@@ -106,7 +108,9 @@ class BankLiaisonResource extends Resource
                 ->options(fn (): array => Dependencia::query()->where('activo', true)->orderBy('nombre')->pluck('nombre', 'id')->all())
                 ->multiple()->searchable()->preload()->required()
                 ->rules(['array', Rule::exists('dependencias', 'id')->where('activo', true)->whereNull('deleted_at')])
-                ->helperText('Seleccione una o más dependencias. El enlace solo verá y revisará sus solicitudes y no podrá eliminarlas.'),
+                ->helperText(static::$liaisonRole === UserRole::BankFollowup
+                    ? 'Seleccione una o más dependencias. El enlace solo podrá consultar sus solicitudes, sin cambiar estados ni eliminarlas.'
+                    : 'Seleccione una o más dependencias. El enlace solo verá y revisará sus solicitudes y no podrá eliminarlas.'),
             Toggle::make('active')->label('Cuenta activa')->default(true),
             TextInput::make('password')->label($creating ? 'Contraseña inicial' : 'Nueva contraseña')
                 ->password()->revealable()->required($creating)->minLength(12)->confirmed()
@@ -125,13 +129,13 @@ class BankLiaisonResource extends Resource
             $dependenciaIds = Dependencia::query()->where('activo', true)->whereIn('id', $data['dependencia_ids'])->pluck('id')->all();
             abort_unless($dependenciaIds !== [] && count($dependenciaIds) === count(array_unique($data['dependencia_ids'])), 422);
             $enlace = $record instanceof User
-                ? User::query()->where('role', UserRole::BankReviewer)->lockForUpdate()->findOrFail($record->id)
+                ? User::query()->where('role', static::$liaisonRole)->lockForUpdate()->findOrFail($record->id)
                 : new User;
             $enlace->fill([
                 'name' => $data['name'],
                 'email' => $data['email'],
                 'active' => (bool) ($data['active'] ?? true),
-                'role' => UserRole::BankReviewer,
+                'role' => static::$liaisonRole,
             ]);
             if (filled($data['password'] ?? null)) {
                 $enlace->password = $data['password'];

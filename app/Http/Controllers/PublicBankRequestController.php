@@ -86,6 +86,10 @@ class PublicBankRequestController extends Controller
 
     public function lookup(Request $request): View
     {
+        if (! $request->session()->pull('bank_mostrar_resultado', false)) {
+            $request->session()->forget('bank_consulta_numero');
+        }
+
         $numero = $request->session()->get('bank_consulta_numero');
         $resultado = null;
 
@@ -150,6 +154,7 @@ class PublicBankRequestController extends Controller
         }
 
         $request->session()->put('bank_consulta_numero', $solicitud->numero_seguimiento);
+        $request->session()->flash('bank_mostrar_resultado', true);
 
         return to_route('banks.status.create')->withInput($request->only('lookup'));
     }
@@ -190,6 +195,7 @@ class PublicBankRequestController extends Controller
         );
 
         $request->session()->put('bank_consulta_numero', $solicitud->numero_seguimiento);
+        $request->session()->flash('bank_mostrar_resultado', true);
 
         return to_route('banks.status.create');
     }
