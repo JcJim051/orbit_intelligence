@@ -281,6 +281,15 @@ class User extends Authenticatable implements FilamentUser
     }
 
     /**
+     * Perfiles que consultan el catálogo completo de proyectos sin ampliar
+     * su alcance sobre pasivas, techos o reportes sectoriales.
+     */
+    public function veTodosLosProyectos(): bool
+    {
+        return $this->isAdmin() || $this->isInvestmentReviewer();
+    }
+
+    /**
      * Crea seguimientos, carga pasivas, ajusta techos, aprueba, devuelve y cierra cortes.
      */
     public function gestionaReporteSectorial(): bool

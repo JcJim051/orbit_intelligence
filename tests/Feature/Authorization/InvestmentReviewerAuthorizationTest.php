@@ -4,6 +4,7 @@ namespace Tests\Feature\Authorization;
 
 use App\Enums\UserRole;
 use App\Filament\Pages\Workspace;
+use App\Models\Dependencia;
 use App\Models\IndicadorProducto;
 use App\Models\IndicadorResultado;
 use App\Models\MetaProducto;
@@ -34,9 +35,35 @@ class InvestmentReviewerAuthorizationTest extends TestCase
         $this->assertSame('Admin-inversión', UserRole::InvestmentReviewer->label());
         $this->assertTrue($user->canAccessManagementGoals());
         $this->assertFalse($user->veTodosLosSectores());
+        $this->assertTrue($user->veTodosLosProyectos());
         $this->assertTrue($user->gestionaReporteSectorial());
         $this->assertTrue($user->canManageFullPddStructure());
         $this->assertTrue($user->canAccessMetaResultadoConstruccion());
+    }
+
+    public function test_admin_investment_sees_projects_from_every_dependency(): void
+    {
+        $assigned = Dependencia::factory()->create(['nombre' => 'Dependencia asignada']);
+        $other = Dependencia::factory()->create(['nombre' => 'Dependencia externa']);
+        $user = User::factory()->create(['role' => UserRole::InvestmentReviewer]);
+        $user->dependencias()->attach($assigned);
+        $assignedProject = Proyecto::factory()->create(['nombre' => 'Proyecto asignado']);
+        $assignedProject->dependencias()->attach($assigned);
+        $otherProject = Proyecto::factory()->create(['nombre' => 'Proyecto de otra dependencia']);
+        $otherProject->dependencias()->attach($other);
+
+        $this->actingAs($user)
+            ->get(Workspace::getUrl(['workspace' => 'metas-proyectos']))
+            ->assertOk()
+            ->assertSee('Proyecto asignado')
+            ->assertSee('Proyecto de otra dependencia')
+            ->assertSee($other->codigo);
+
+        $this->actingAs($user)
+            ->get(Workspace::getUrl(['workspace' => 'metas-proyecto', 'record' => $otherProject->id]))
+            ->assertOk()
+            ->assertSee('Proyecto de otra dependencia')
+            ->assertSee($other->codigo);
     }
 
     public function test_role_can_edit_full_pdd_catalogs_but_not_delete(): void
