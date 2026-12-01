@@ -783,9 +783,9 @@ body.hc .pdf-preview { border-color: #fff; }
 .bank-result p { font-size: .8125rem; margin: 0 0 8px; }
 .result-status { flex-shrink: 0; padding: 4px 10px; border: 1px solid transparent; border-radius: 16px; background: #e7eefc; color: #0943b5; font-size: .75rem; font-weight: bold; }
 .result-status-recibido { background: #e7eefc; color: #0943b5; border-color: #c5d4f2; }
-.result-status-en_proceso { background: #fff4d6; color: #8a5a00; border-color: #e6c36a; }
+.result-status-en_proceso, .result-status-en_firma, .result-status-firmado { background: #fff4d6; color: #8a5a00; border-color: #e6c36a; }
 .result-status-devuelto { background: #fdecec; color: #a81828; border-color: #f0b4bc; }
-.result-status-aceptado { background: #e8f5ee; color: #22634d; border-color: #b9dfc9; }
+.result-status-aceptado, .result-status-radicado { background: #e8f5ee; color: #22634d; border-color: #b9dfc9; }
 .bank-result-body { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 24px; padding: 16px 20px; }
 .bank-result h3 { font-size: .875rem; margin: 0 0 8px; }
 .result-filename { overflow-wrap: anywhere; }
@@ -981,9 +981,9 @@ body:has(.bank-consult-page) main { background: #f7f9fc; }
 .bank-consult-page .result-timeline p { margin: 8px 0 0; padding: 8px 12px; border-radius: 6px; background: #f4f7fb; }
 .result-mark { display: inline-block; margin-right: 8px; padding: 2px 8px; border: 1px solid transparent; border-radius: 999px; font-size: .75rem; }
 .result-mark-recibido { background: #e7eefc; color: #0943b5; border-color: #c5d4f2; }
-.result-mark-en_proceso { background: #fff4d6; color: #8a5a00; border-color: #e6c36a; }
+.result-mark-en_proceso, .result-mark-en_firma, .result-mark-firmado { background: #fff4d6; color: #8a5a00; border-color: #e6c36a; }
 .result-mark-devuelto { background: #fdecec; color: #a81828; border-color: #f0b4bc; }
-.result-mark-aceptado { background: #e8f5ee; color: #22634d; border-color: #b9dfc9; }
+.result-mark-aceptado, .result-mark-radicado { background: #e8f5ee; color: #22634d; border-color: #b9dfc9; }
 .bank-consult-page .bank-correction { padding: 8px 22px 22px; border-top: 1px solid #e4eaf2; }
 .bank-consult-page .bank-correction h3 { margin-top: 16px; }
 .bank-consult-page .bank-correction > p { margin-bottom: 16px; }
@@ -1007,4 +1007,4 @@ body.hc .bank-consult-page .bank-correction .bank-upload-area input[type=file] {
 .bank-procedure-help { margin: 6px 0 0; font-size: .75rem; line-height: 1.5; color: #526174; overflow-wrap: anywhere; }
 body.hc .bank-procedure-help { color: #fff; }
 
-.bank-fields [data-contract-field][hidden] { display: none; }
+.bank-fields .field[hidden] { display: none; }

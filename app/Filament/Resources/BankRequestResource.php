@@ -73,17 +73,34 @@ class BankRequestResource extends Resource
     {
         return $table
             ->columns([
-                TextColumn::make('numero_seguimiento')->label('Seguimiento')->searchable()->sortable(),
                 TextColumn::make('dependencia.nombre')->label('Dependencia')->placeholder('Sin asignar')->searchable(),
-                TextColumn::make('official_name')->label('Funcionario')->searchable(),
-                TextColumn::make('subject')->label('Asunto')->limit(40)->searchable(),
+                TextColumn::make('contract_type')->label('Tipo de solicitud')
+                    ->visible(fn (ListBankRequests $livewire): bool => $livewire->activeTab !== 'otros')
+                    ->formatStateUsing(fn (string $state): string => config('bank_requests.certificate_options')[$state]
+                        ?? match ($state) {
+                            'cps' => 'CPS',
+                            'other' => 'Otro',
+                            default => '—',
+                        })
+                    ->placeholder('—'),
+                TextColumn::make('subject')->label(fn (ListBankRequests $livewire): string => match ($livewire->activeTab) {
+                    'otros' => 'BPIN',
+                    'cps_new', 'cps_add', 'process' => 'Valor',
+                    default => 'BPIN / Valor',
+                })->limit(40)->searchable(),
+                TextColumn::make('contract_reference')->label('Cédula')
+                    ->state(fn (BankRequest $record): ?string => isset(config('bank_requests.certificate_options')[$record->contract_type])
+                        && $record->procedure_type === 'bank_certificate' ? $record->contract_reference : null)
+                    ->placeholder('—'),
+                TextColumn::make('official_name')->label('Nombre')->searchable(),
                 TextColumn::make('status')->label('Estado')->badge()->formatStateUsing(fn (BankRequestStatus $state): string => $state->label())->color(fn (BankRequestStatus $state): string => match ($state) {
-                    BankRequestStatus::Aceptado => 'success',
-                    BankRequestStatus::EnProceso => 'warning',
+                    BankRequestStatus::Aceptado, BankRequestStatus::Radicado => 'success',
+                    BankRequestStatus::EnProceso, BankRequestStatus::EnFirma, BankRequestStatus::Firmado => 'warning',
                     BankRequestStatus::Devuelto => 'danger',
                     BankRequestStatus::Recibido => 'info',
                 }),
-                TextColumn::make('created_at')->label('Radicada')->dateTime('d/m/Y H:i')->sortable(),
+                TextColumn::make('created_at')->label('Radicado')->dateTime('d/m/Y H:i')->sortable(),
+                TextColumn::make('numero_seguimiento')->label('Número de seguimiento')->searchable()->sortable(),
             ])
             ->filters([
                 SelectFilter::make('status')->label('Estado')->options(collect(BankRequestStatus::cases())->mapWithKeys(

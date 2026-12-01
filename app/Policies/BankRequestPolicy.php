@@ -40,4 +40,14 @@ class BankRequestPolicy
     {
         return $this->view($user, $bankRequest);
     }
+
+    public function enviarAFirma(User $user, BankRequest $bankRequest): bool
+    {
+        return $user->active && $user->isBankReviewer() && $this->update($user, $bankRequest);
+    }
+
+    public function gestionarFirma(User $user, BankRequest $bankRequest): bool
+    {
+        return $user->active && $user->isInvestmentManager() && $this->update($user, $bankRequest);
+    }
 }

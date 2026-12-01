@@ -53,6 +53,8 @@ class BankLiaisonManagementTest extends TestCase
         $ajena = BankRequest::factory()->create(['dependencia_id' => $otra->id, 'numero_seguimiento' => 'BP-2026-AJENA']);
         $this->flushSession();
         $this->actingAs($enlace)->get('/gestion/solicitudes-banco')->assertOk()
+            ->assertSee($dependencia->nombre)->assertDontSee($otra->nombre);
+        $this->get('/gestion/solicitudes-banco?dependencia='.$dependencia->id)->assertOk()
             ->assertSee('BP-2026-PROPIA')->assertDontSee('BP-2026-AJENA')->assertDontSee('Enlaces de seguimiento');
         $this->get('/gestion/solicitudes-banco/'.$ajena->id)->assertNotFound();
         $this->assertFalse(Gate::forUser($enlace)->allows('delete', $propia));
@@ -62,7 +64,7 @@ class BankLiaisonManagementTest extends TestCase
         Mail::assertSent(EstadoActualizado::class);
         $this->flushSession();
         $this->actingAs($manager)->get('/gestion/solicitudes-banco')->assertOk()
-            ->assertSee('BP-2026-PROPIA')->assertSee('BP-2026-AJENA');
+            ->assertSee($dependencia->nombre)->assertSee($otra->nombre);
         if ($role === 'investment_manager') {
             $this->get('/gestion/usuarios')->assertForbidden();
         }
@@ -75,10 +77,18 @@ class BankLiaisonManagementTest extends TestCase
         $manager = User::factory()->create(['role' => UserRole::InvestmentManager]);
         $enlace = User::factory()->create(['role' => UserRole::BankReviewer, 'password' => 'ConservarClave2026!']);
         $enlace->dependencias()->attach($anterior);
+        $assignments = ['name' => 'Enlace actualizado', 'email' => $enlace->email, 'dependencia_ids' => [$nueva->id], 'password' => '', 'role' => 'admin'];
+        Livewire::actingAs($manager)->test(ListBankLiaisons::class)
+            ->callAction(TestAction::make('edit')->table($enlace), data: [...$assignments, 'active' => true])
+            ->assertHasNoActionErrors();
+        $this->flushSession();
+        $this->actingAs($enlace->fresh())->get('/gestion/solicitudes-banco')->assertOk()
+            ->assertSee($nueva->nombre)->assertDontSee($anterior->nombre);
+        $this->get('/gestion/solicitudes-banco?dependencia='.$anterior->id)->assertNotFound();
+        $this->flushSession();
         Livewire::actingAs($manager)->test(ListBankLiaisons::class)
             ->callAction(TestAction::make('edit')->table($enlace), data: [
-                'name' => 'Enlace actualizado', 'email' => $enlace->email, 'dependencia_ids' => [$nueva->id],
-                'active' => false, 'password' => '', 'role' => 'admin',
+                ...$assignments, 'active' => false,
             ])->assertHasNoActionErrors();
         $enlace->refresh();
         $this->assertSame(UserRole::BankReviewer, $enlace->role);
@@ -156,7 +166,11 @@ class BankLiaisonManagementTest extends TestCase
         $ajena = BankRequest::factory()->create(['dependencia_id' => $otra->id, 'numero_seguimiento' => 'BP-2026-AJENA']);
         $this->flushSession();
         $this->actingAs($enlace)->get('/gestion/solicitudes-banco')->assertOk()
-            ->assertSee('BP-2026-PRIMERA')->assertSee('BP-2026-SEGUNDA')->assertDontSee('BP-2026-AJENA');
+            ->assertSee($primera->nombre)->assertSee($segunda->nombre)->assertDontSee($otra->nombre);
+        $this->get('/gestion/solicitudes-banco?dependencia='.$primera->id)->assertOk()
+            ->assertSee('BP-2026-PRIMERA')->assertDontSee('BP-2026-SEGUNDA');
+        $this->get('/gestion/solicitudes-banco?dependencia='.$segunda->id)->assertOk()
+            ->assertSee('BP-2026-SEGUNDA')->assertDontSee('BP-2026-PRIMERA');
         $this->assertTrue(Gate::forUser($enlace)->allows('update', $a));
         $this->assertTrue(Gate::forUser($enlace)->allows('update', $b));
         $this->get('/gestion/solicitudes-banco/'.$ajena->id)->assertNotFound();

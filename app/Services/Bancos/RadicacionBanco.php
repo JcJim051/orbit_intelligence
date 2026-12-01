@@ -4,6 +4,7 @@ namespace App\Services\Bancos;
 
 use App\Enums\BankRequestFileKind;
 use App\Enums\BankRequestStatus;
+use App\Http\Requests\BankDocumentRules;
 use App\Mail\Bancos\EstadoActualizado;
 use App\Mail\Bancos\SolicitudRecibida;
 use App\Models\BankRequest;
@@ -11,8 +12,10 @@ use App\Models\Dependencia;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -97,30 +100,114 @@ class RadicacionBanco
             ]);
         }
 
-        if ($solicitud->status === $estado && $estado !== BankRequestStatus::Devuelto) {
-            return $solicitud;
-        }
-
-        $anterior = $solicitud->status;
-
-        DB::transaction(function () use ($solicitud, $estado, $revisor, $observacion, $anterior): void {
+        $cambio = DB::transaction(function () use ($solicitud, $estado, $revisor, $observacion): bool {
             $bloqueada = BankRequest::query()->lockForUpdate()->findOrFail($solicitud->id);
-            $bloqueada->update(['status' => $estado]);
-            $bloqueada->events()->create([
-                'user_id' => $revisor->id,
-                'from_status' => $anterior,
-                'to_status' => $estado,
-                'observation' => $observacion !== '' ? $observacion : null,
-            ]);
+            Gate::forUser($revisor)->authorize('update', $bloqueada);
+            if ($bloqueada->status === $estado && $estado !== BankRequestStatus::Devuelto) {
+                return false;
+            }
+
+            abort_unless($bloqueada->status->permiteDecisionInicial() && in_array($estado, [
+                BankRequestStatus::EnProceso, BankRequestStatus::Devuelto, BankRequestStatus::Aceptado,
+            ], true), 409, 'La solicitud ya avanzó a otra etapa.');
+
+            $this->registrarEstado($bloqueada, $estado, $revisor, $observacion !== '' ? $observacion : null);
+
+            return true;
         });
 
         $solicitud->refresh();
-        $this->enviar(fn () => Mail::to($solicitud->email)->send(new EstadoActualizado(
-            $solicitud,
-            $observacion !== '' ? $observacion : null,
-        )));
+        if ($cambio) {
+            $this->enviar(fn () => Mail::to($solicitud->email)->send(new EstadoActualizado($solicitud, $observacion !== '' ? $observacion : null)));
+        }
 
         return $solicitud;
+    }
+
+    public function enviarAFirma(BankRequest $solicitud, User $revisor, UploadedFile $archivo): void
+    {
+        $this->avanzarFirma($solicitud, $revisor, BankRequestStatus::Aceptado, BankRequestStatus::EnFirma, $archivo, BankRequestFileKind::VistoBueno);
+    }
+
+    public function cargarFirmado(BankRequest $solicitud, User $gerente, UploadedFile $archivo): void
+    {
+        $this->avanzarFirma($solicitud, $gerente, BankRequestStatus::EnFirma, BankRequestStatus::Firmado, $archivo, BankRequestFileKind::Firmado);
+    }
+
+    public function radicarCertificado(BankRequest $solicitud, User $gerente): void
+    {
+        $this->avanzarFirma($solicitud, $gerente, BankRequestStatus::Firmado, BankRequestStatus::Radicado);
+        $solicitud->refresh();
+        $this->enviar(fn () => Mail::to($solicitud->email)->send(new EstadoActualizado(
+            $solicitud,
+            'El certificado firmado está disponible en la consulta de solicitudes.',
+        )));
+    }
+
+    private function avanzarFirma(
+        BankRequest $solicitud,
+        User $actor,
+        BankRequestStatus $desde,
+        BankRequestStatus $hasta,
+        ?UploadedFile $archivo = null,
+        ?BankRequestFileKind $kind = null,
+    ): void {
+        $ruta = null;
+
+        try {
+            DB::transaction(function () use ($solicitud, $actor, $desde, $hasta, $archivo, $kind, &$ruta): void {
+                $bloqueada = BankRequest::query()->lockForUpdate()->findOrFail($solicitud->id);
+                Gate::forUser($actor)->authorize($hasta === BankRequestStatus::EnFirma ? 'enviarAFirma' : 'gestionarFirma', $bloqueada);
+                abort_unless($bloqueada->status === $desde, 409, 'La solicitud ya avanzó a otra etapa.');
+
+                if ($desde !== BankRequestStatus::Aceptado) {
+                    $requerido = $desde === BankRequestStatus::EnFirma ? BankRequestFileKind::VistoBueno : BankRequestFileKind::Firmado;
+                    $previo = $bloqueada->archivoActual($requerido);
+                    abort_unless($previo && Storage::disk('local')->exists($previo->file_path), 409, 'No está disponible el documento de la etapa anterior.');
+                }
+
+                if ($archivo && $kind) {
+                    Validator::make(['archivo' => $archivo], ['archivo' => $kind === BankRequestFileKind::Firmado
+                        ? ['required', 'file', 'mimes:pdf', 'extensions:pdf', 'max:10240']
+                        : BankDocumentRules::archivo(true),
+                    ])->validate();
+                    $ruta = $archivo->store('bank-requests', 'local');
+                    abort_unless(is_string($ruta), 503, 'No fue posible guardar el documento.');
+                    $bloqueada->files()->create([
+                        'version' => 1,
+                        'kind' => $kind,
+                        'file_path' => $ruta,
+                        'original_filename' => $archivo->getClientOriginalName(),
+                        'file_mime_type' => $archivo->getMimeType(),
+                        'file_size' => $archivo->getSize(),
+                    ]);
+                }
+
+                $this->registrarEstado($bloqueada, $hasta, $actor, match ($hasta) {
+                    BankRequestStatus::EnFirma => 'El documento fue enviado a gerencia con visto bueno.',
+                    BankRequestStatus::Firmado => 'Gerencia cargó el certificado firmado.',
+                    BankRequestStatus::Radicado => 'Gerencia radicó el certificado y habilitó su descarga.',
+                });
+            });
+        } catch (Throwable $exception) {
+            if (is_string($ruta)) {
+                Storage::disk('local')->delete($ruta);
+            }
+
+            throw $exception;
+        }
+    }
+
+    private function registrarEstado(BankRequest $solicitud, BankRequestStatus $estado, User $actor, ?string $observacion): void
+    {
+        $anterior = $solicitud->status;
+        $solicitud->update(['status' => $estado]);
+        $solicitud->events()->create([
+            'user_id' => $actor->id,
+            'from_status' => $anterior,
+            'to_status' => $estado,
+            'observation' => $observacion,
+        ]);
     }
 
     private function guardarEnvio(?BankRequest $existente, Dependencia $dependencia, string $subject, string $officialName, string $email, UploadedFile $formato, ?UploadedFile $anexo, ?string $procedureType = null, ?string $contractType = null, ?string $contractReference = null): BankRequest

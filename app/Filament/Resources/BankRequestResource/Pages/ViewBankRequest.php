@@ -5,11 +5,14 @@ namespace App\Filament\Resources\BankRequestResource\Pages;
 use App\Enums\BankRequestStatus;
 use App\Filament\Resources\BankRequestResource;
 use App\Models\BankRequest;
+use App\Models\User;
 use App\Services\Bancos\RadicacionBanco;
 use Filament\Actions\Action;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Illuminate\Http\UploadedFile;
 
 class ViewBankRequest extends ViewRecord
 {
@@ -39,8 +42,8 @@ class ViewBankRequest extends ViewRecord
             ->modalHeading('Devolver a la secretaría')
             ->modalDescription('Escriba por qué se devuelve. La secretaría verá este motivo, corregirá el archivo y lo reenviará con el mismo número de seguimiento.')
             ->modalSubmitActionLabel('Devolver')
-            ->visible(fn (): bool => auth()->user()?->can('update', $this->getRecord()) ?? false)
-            ->authorize(fn (): bool => auth()->user()?->can('update', $this->getRecord()) ?? false)
+            ->visible($this->puedeDecidir(...))
+            ->authorize($this->puedeDecidir(...))
             ->schema([
                 Textarea::make('observacion')
                     ->label('Por qué se devuelve')
@@ -61,6 +64,73 @@ class ViewBankRequest extends ViewRecord
             });
     }
 
+    public function enviarAFirmaAction(): Action
+    {
+        return Action::make('enviarAFirma')->label('Dar visto bueno y enviar a firma')
+            ->modalDescription('Adjunte el documento generado para que Gerencia lo revise y lo firme.')
+            ->modalSubmitActionLabel('Enviar a firma')
+            ->authorize(fn (): bool => $this->puedeAvanzar('enviarAFirma', BankRequestStatus::Aceptado))
+            ->schema([FileUpload::make('archivo')->label('Documento con visto bueno')->required()->storeFiles(false)->maxSize(10240)
+                ->acceptedFileTypes([
+                    'application/pdf', 'application/msword',
+                    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                ])])
+            ->action(function (array $data): void {
+                $archivo = $data['archivo'] ?? null;
+                abort_unless($archivo instanceof UploadedFile, 422);
+                app(RadicacionBanco::class)->enviarAFirma($this->getRecord(), $this->actor(), $archivo);
+                $this->actualizarExpediente('Documento enviado a firma');
+            });
+    }
+
+    public function cargarFirmadoAction(): Action
+    {
+        return Action::make('cargarFirmado')->label('Cargar certificado firmado')
+            ->modalDescription('Adjunte el PDF después de revisarlo y firmarlo.')
+            ->authorize(fn (): bool => $this->puedeAvanzar('gestionarFirma', BankRequestStatus::EnFirma))
+            ->schema([FileUpload::make('archivo')->label('Certificado firmado en PDF')->required()->storeFiles(false)->maxSize(10240)
+                ->acceptedFileTypes(['application/pdf'])])
+            ->action(function (array $data): void {
+                $archivo = $data['archivo'] ?? null;
+                abort_unless($archivo instanceof UploadedFile, 422);
+                app(RadicacionBanco::class)->cargarFirmado($this->getRecord(), $this->actor(), $archivo);
+                $this->actualizarExpediente('Certificado firmado guardado');
+            });
+    }
+
+    public function radicarAction(): Action
+    {
+        return Action::make('radicar')->label('Radicar')
+            ->modalDescription('El certificado firmado quedará disponible en la consulta pública con el mismo número de seguimiento.')
+            ->modalSubmitActionLabel('Radicar')
+            ->authorize(fn (): bool => $this->puedeAvanzar('gestionarFirma', BankRequestStatus::Firmado))
+            ->requiresConfirmation()
+            ->action(function (): void {
+                app(RadicacionBanco::class)->radicarCertificado($this->getRecord(), $this->actor());
+                $this->actualizarExpediente('Certificado radicado');
+            });
+    }
+
+    private function puedeDecidir(): bool
+    {
+        return $this->getRecord()->status->permiteDecisionInicial()
+            && (auth()->user()?->can('update', $this->getRecord()) ?? false);
+    }
+
+    private function puedeAvanzar(string $ability, BankRequestStatus $estado): bool
+    {
+        return $this->getRecord()->status === $estado
+            && (auth()->user()?->can($ability, $this->getRecord()) ?? false);
+    }
+
+    private function actor(): User
+    {
+        $actor = auth()->user();
+        abort_unless($actor instanceof User, 403);
+
+        return $actor;
+    }
+
     private function accionEstado(string $nombre, string $etiqueta, BankRequestStatus $estado, string $explicacion): Action
     {
         return Action::make($nombre)
@@ -68,8 +138,8 @@ class ViewBankRequest extends ViewRecord
             ->modalHeading($etiqueta)
             ->modalDescription($explicacion)
             ->modalSubmitActionLabel('Confirmar')
-            ->visible(fn (): bool => auth()->user()?->can('update', $this->getRecord()) ?? false)
-            ->authorize(fn (): bool => auth()->user()?->can('update', $this->getRecord()) ?? false)
+            ->visible($this->puedeDecidir(...))
+            ->authorize($this->puedeDecidir(...))
             ->requiresConfirmation()
             ->action(function () use ($estado): void {
                 $this->cambiar($estado, null);
@@ -83,8 +153,13 @@ class ViewBankRequest extends ViewRecord
             return;
         }
 
-        app(RadicacionBanco::class)->cambiarEstado($solicitud, $estado, auth()->user(), $observacion);
+        app(RadicacionBanco::class)->cambiarEstado($solicitud, $estado, $this->actor(), $observacion);
+        $this->actualizarExpediente('Estado actualizado');
+    }
+
+    private function actualizarExpediente(string $mensaje): void
+    {
         $this->getRecord()->refresh()->load(['dependencia', 'files', 'events.user']);
-        Notification::make()->title('Estado actualizado')->success()->send();
+        Notification::make()->title($mensaje)->success()->send();
     }
 }

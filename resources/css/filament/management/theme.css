@@ -377,9 +377,9 @@
 }
 
 .banco-estado-recibido { background: #e7eefc; color: #0943b5; }
-.banco-estado-en_proceso { background: #fff4d6; color: #8a5a00; }
+.banco-estado-en_proceso, .banco-estado-en_firma, .banco-estado-firmado { background: #fff4d6; color: #8a5a00; }
 .banco-estado-devuelto { background: #fdecec; color: #a81828; }
-.banco-estado-aceptado { background: #e8f5ee; color: #22634d; }
+.banco-estado-aceptado, .banco-estado-radicado { background: #e8f5ee; color: #22634d; }
 html.dark .banco-estado-recibido { background: #e7eefc; color: #0943b5; }
 html.dark .banco-estado-en_proceso { background: #fff4d6; color: #8a5a00; }
 html.dark .banco-estado-devuelto { background: #fdecec; color: #a81828; }

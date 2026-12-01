@@ -57,35 +57,43 @@
                         <form method="POST" action="{{ route('banks.store') }}" enctype="multipart/form-data" novalidate>
                             @csrf
                             <input type="hidden" name="codigo" value="{{ $codigo }}">
+                            @php
+                                $bpinProcedureTypes = config('bank_requests.bpin_procedure_types');
+                                $requiresBpin = in_array(old('procedure_type'), $bpinProcedureTypes, true);
+                                $isBankCertificate = old('procedure_type') === 'bank_certificate';
+                                $certificateOptions = config('bank_requests.certificate_options');
+                                $hasCertificateOption = $isBankCertificate && in_array(old('contract_type'), array_keys($certificateOptions), true);
+                            @endphp
                             <div class="bank-fields">
                                 <div class="field full">
                                     <label for="procedure_type">Tipo de trámite <span aria-hidden="true">*</span></label>
                                     <select id="procedure_type" name="procedure_type" required aria-describedby="procedure-type-help @error('procedure_type') procedure_type-error @enderror" @error('procedure_type') aria-invalid="true" @enderror>
                                         <option value="">Seleccione el tipo de trámite</option>
                                         @foreach ($procedureTypes as $code => $label)
-                                            <option value="{{ $code }}" @selected(old('procedure_type') === $code)>{{ $label }}</option>
+                                            <option value="{{ $code }}"@if(in_array($code, $bpinProcedureTypes, true)) data-requires-bpin @endif @selected(old('procedure_type') === $code)>{{ $label }}</option>
                                         @endforeach
                                     </select>
                                     <p id="procedure-type-help" class="bank-procedure-help">{{ $procedureTypes[old('procedure_type')] ?? 'Seleccione el servicio que necesita solicitar.' }}</p>
                                     @error('procedure_type')<p class="field-error" id="procedure_type-error">{{ $message }}</p>@enderror
                                 </div>
-                                <div class="field" data-contract-field @if (old('procedure_type') !== 'bank_certificate') hidden @endif>
-                                    <label for="contract_type">¿Corresponde a CPS u otro? <span aria-hidden="true">*</span></label>
-                                    <select id="contract_type" name="contract_type" @required(old('procedure_type') === 'bank_certificate') @disabled(old('procedure_type') !== 'bank_certificate') @error('contract_type') aria-invalid="true" aria-describedby="contract_type-error" @enderror>
+                                <div class="field" id="contract-type-field" @if (!$isBankCertificate) hidden @endif>
+                                    <label for="contract_type">Tipo de solicitud <span aria-hidden="true">*</span></label>
+                                    <select id="contract_type" name="contract_type" @required($isBankCertificate) @disabled(!$isBankCertificate) @error('contract_type') aria-invalid="true" aria-describedby="contract_type-error" @enderror>
                                         <option value="">Seleccione una opción</option>
-                                        <option value="cps" @selected(old('contract_type') === 'cps')>CPS</option>
-                                        <option value="other" @selected(old('contract_type') === 'other')>Otro</option>
+                                        @foreach ($certificateOptions as $code => $label)
+                                            <option value="{{ $code }}" @selected(old('contract_type') === $code)>{{ $label }}</option>
+                                        @endforeach
                                     </select>
                                     @error('contract_type')<p class="field-error" id="contract_type-error">{{ $message }}</p>@enderror
                                 </div>
-                                <div class="field" data-contract-field @if (old('procedure_type') !== 'bank_certificate') hidden @endif>
-                                    <label for="contract_reference">Referencia <span id="contract-reference-required" aria-hidden="true" @if (old('contract_type') !== 'cps') hidden @endif>*</span></label>
-                                    <input id="contract_reference" name="contract_reference" type="text" value="{{ old('contract_reference') }}" maxlength="150" @required(old('procedure_type') === 'bank_certificate' && old('contract_type') === 'cps') @disabled(old('procedure_type') !== 'bank_certificate') aria-describedby="contract-reference-help @error('contract_reference') contract_reference-error @enderror" @error('contract_reference') aria-invalid="true" @enderror>
+                                <div class="field" id="contract-reference-field" @if (!$hasCertificateOption) hidden @endif>
+                                    <label for="contract_reference">Cédula <span aria-hidden="true">*</span></label>
+                                    <input id="contract_reference" name="contract_reference" type="text" value="{{ old('contract_reference') }}" maxlength="150" inputmode="numeric" pattern="[0-9]+" @required($hasCertificateOption) @disabled(!$hasCertificateOption) @error('contract_reference') aria-describedby="contract_reference-error" aria-invalid="true" @enderror>
                                     @error('contract_reference')<p class="field-error" id="contract_reference-error">{{ $message }}</p>@enderror
                                 </div>
-                                <div class="field">
-                                    <label for="subject">Asunto <span aria-hidden="true">*</span></label>
-                                    <input id="subject" name="subject" type="text" value="{{ old('subject') }}" maxlength="200" required @error('subject') aria-invalid="true" aria-describedby="subject-error" @enderror>
+                                <div class="field" id="subject-field" @if ($isBankCertificate && !$hasCertificateOption) hidden @endif>
+                                    <label for="subject"><span id="subject-label">{{ $isBankCertificate ? 'Valor' : ($requiresBpin ? 'BPIN' : 'Asunto') }}</span> <span aria-hidden="true">*</span></label>
+                                    <input id="subject" name="subject" type="text" value="{{ old('subject') }}" maxlength="200" @if($requiresBpin || $isBankCertificate) inputmode="numeric" pattern="[0-9]+" @endif @required(!$isBankCertificate || $hasCertificateOption) @disabled($isBankCertificate && !$hasCertificateOption) @error('subject') aria-invalid="true" aria-describedby="subject-error" @enderror>
                                     @error('subject')<p class="field-error" id="subject-error">{{ $message }}</p>@enderror
                                 </div>
                                 <div class="field">
