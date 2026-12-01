@@ -44,12 +44,16 @@ class IntercambioDependenciasBanco
         }
         $stream = fopen($ruta, 'rb');
         try {
+            if (fread($stream, 3) !== "\xEF\xBB\xBF") {
+                rewind($stream);
+            }
+            $inicio = ftell($stream);
             $primeraLinea = fgets($stream);
             if ($primeraLinea === false) {
                 $this->error('El archivo está vacío.');
             }
             $separador = str_contains($primeraLinea, ';') ? ';' : ',';
-            rewind($stream);
+            fseek($stream, $inicio);
             $columnas = fgetcsv($stream, 0, $separador, '"', '');
             $columnas = array_map(fn ($valor): string => trim((string) $valor, " \t\r\n\xEF\xBB\xBF"), $columnas ?: []);
             if (! in_array('codigo', $columnas, true) || ! in_array('nombre', $columnas, true)

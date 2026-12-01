@@ -55,6 +55,22 @@ class BankRequestTest extends TestCase
             ->assertSeeInOrder(['Anulaciones', 'Liberaciones', 'Adiciones']);
     }
 
+    public function test_change_dependency_action_returns_to_the_code_entry_without_the_request_fields(): void
+    {
+        $this->dependencia();
+        $this->withSession(['bank_codigo' => 'EDU-2026'])
+            ->get(route('banks.create'))->assertOk()
+            ->assertSee('Dependencia identificada')->assertSee('Cambiar código')
+            ->assertSee(route('banks.create', ['cambiar' => 1]), false)
+            ->assertSee('name="bank_file"', false);
+
+        $this->get(route('banks.create', ['cambiar' => 1]))->assertOk()
+            ->assertSessionMissing('bank_codigo')
+            ->assertSee('Código de la dependencia')
+            ->assertDontSee('name="bank_file"', false)
+            ->assertDontSee('Dependencia identificada');
+    }
+
     public function test_status_has_a_separate_public_page(): void
     {
         $this->get(route('banks.status.create'))->assertOk()

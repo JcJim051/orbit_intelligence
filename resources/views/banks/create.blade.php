@@ -16,7 +16,7 @@
                 <li><strong>Adjunte el formato</strong><span>PDF o Word, con un tamaño máximo de 10 MB. El anexo es opcional.</span></li>
                 <li><strong>Conserve su número</strong><span>Lo verá al enviar y también llegará al correo que escriba.</span></li>
             </ol>
-            <div class="bank-guidance-consult"><p>¿Ya envió una solicitud?</p><a href="{{ route('banks.status.create') }}">Consultar estado <span aria-hidden="true">→</span></a></div>
+            <div class="bank-guidance-consult"><p>¿Ya envió una solicitud?</p><a class="bank-secondary-action" href="{{ route('banks.status.create') }}">Consultar estado</a></div>
         </aside>
         <div>
             @if (session('bank_request_reference'))
@@ -47,12 +47,15 @@
                                     @error('codigo')<p class="field-error" id="codigo-error">{{ $message }}</p>@enderror
                                 </div>
                             </div>
-                            <div class="bank-submit-row"><span class="bank-submit-note">El código identifica la secretaría. No lo publique.</span><button type="submit" class="request-button">Continuar <span aria-hidden="true">→</span></button></div>
+                            <div class="bank-submit-row"><span class="bank-submit-note">El código identifica la secretaría. No lo publique.</span><button type="submit" class="request-button">Continuar</button></div>
                         </form>
                     @else
-                        <div class="bank-success" role="status">
-                            <p><strong>Dependencia:</strong> {{ $dependencia->nombre }}</p>
-                            <p><a href="{{ route('banks.create', ['cambiar' => 1]) }}">Cambiar código</a></p>
+                        <div class="bank-dependency" role="status">
+                            <div class="bank-dependency-info">
+                                <span class="bank-dependency-label">Dependencia identificada</span>
+                                <strong>{{ $dependencia->nombre }}</strong>
+                            </div>
+                            <a class="bank-secondary-action" href="{{ route('banks.create', ['cambiar' => 1]) }}">Cambiar código</a>
                         </div>
                         <form method="POST" action="{{ route('banks.store') }}" enctype="multipart/form-data" novalidate>
                             @csrf
@@ -105,7 +108,6 @@
                                 <div class="field full">
                                     <label for="email">Correo electrónico <span aria-hidden="true">*</span></label>
                                     <input id="email" name="email" type="email" value="{{ old('email') }}" maxlength="254" autocomplete="email" required @error('email') aria-invalid="true" aria-describedby="email-error" @enderror>
-                                    <p id="email-help">Ahí enviaremos el número de seguimiento y cada cambio de estado.</p>
                                     @error('email')<p class="field-error" id="email-error">{{ $message }}</p>@enderror
                                 </div>
                                 <div class="field full">
@@ -131,7 +133,7 @@
                                     @error('annex_file')<p class="field-error" id="annex_file-error">{{ $message }}</p>@enderror
                                 </div>
                             </div>
-                            <div class="bank-submit-row"><span class="bank-submit-note">Revise la información antes de enviar.</span><button type="submit" class="request-button">Solicitar <span aria-hidden="true">→</span></button></div>
+                            <div class="bank-submit-row"><span class="bank-submit-note">Revise la información antes de enviar.</span><button type="submit" class="request-button">Solicitar</button></div>
                         </form>
                     @endunless
                 </div>
