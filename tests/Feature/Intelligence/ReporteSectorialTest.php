@@ -33,6 +33,8 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Writer\XLSX\Writer;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xls;
 use Tests\TestCase;
 
 class ReporteSectorialTest extends TestCase
@@ -169,6 +171,25 @@ class ReporteSectorialTest extends TestCase
         $this->assertSame(700, $filas[0]['valores']['compromisos']);
         $this->assertSame(600, $filas[0]['valores']['obligaciones']);
         $this->assertSame(500, $filas[0]['valores']['pagos']);
+    }
+
+    public function test_lector_pasiva_acepta_el_excel_xls_original_del_pct(): void
+    {
+        $ruta = tempnam(sys_get_temp_dir(), 'pasiva-xls-').'.xls';
+        $libro = new Spreadsheet;
+        $libro->getActiveSheet()->fromArray([
+            ['INFORME MENSUAL DE EJECUCION PRESUPUESTAL GASTOS'],
+            ['IDENTIFICACION PRESUPUESTAL', 'CONCEPTO', 'INICIAL', 'DEFINITIVA', 'CERTIFICADOS', 'COMPROMISOS', 'OBLIGACIONES', 'PAGOS'],
+            ['030701 - 2.3.45.4503.1000.001.2.3.2.02.02.008 - 20', 'Servicios', 1000, 900, 800, 700, 600, 500],
+        ]);
+        (new Xls($libro))->save($ruta);
+        $libro->disconnectWorksheets();
+
+        $filas = (new LectorPasiva)->leer($ruta, 'xls');
+
+        $this->assertCount(1, $filas);
+        $this->assertSame(900.0, LectorPasiva::numero($filas[0]['valores']['apropiacion_definitiva']));
+        $this->assertSame(500.0, LectorPasiva::numero($filas[0]['valores']['pagos']));
     }
 
     public function test_recargar_la_pasiva_recalcula_los_techos_y_deja_historial(): void

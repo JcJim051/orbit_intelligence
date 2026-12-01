@@ -9,8 +9,8 @@
 
     <form method="post" action="{{ route('analitica.pasiva.store') }}" enctype="multipart/form-data" class="mt-4 max-w-xl space-y-3 rounded-xl border border-gray-200 bg-white p-4">
         @csrf
-        <label class="block text-sm font-medium">Archivo .xlsx o .csv
-            <input type="file" name="archivo" accept=".xlsx,.csv,.txt" required class="mt-1 block w-full text-sm">
+        <label class="block text-sm font-medium">Archivo .xls, .xlsx o .csv
+            <input type="file" name="archivo" accept=".xls,.xlsx,.csv,.txt" required class="mt-1 block w-full text-sm">
         </label>
         <label class="block text-sm font-medium">Corte
             <input type="date" name="corte" class="mt-1 block rounded-lg border-gray-300">

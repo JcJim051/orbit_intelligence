@@ -19,9 +19,9 @@ class PasivaController extends Controller
         $this->authorize('cargarPasiva', $seguimiento);
 
         $request->validate([
-            'archivo' => ['required', 'file', 'extensions:xlsx,csv,txt', 'max:51200'],
+            'archivo' => ['required', 'file', 'extensions:xls,xlsx,csv,txt', 'max:51200'],
         ], [
-            'archivo.extensions' => 'Guarde la pasiva del PCT como .xlsx o .csv antes de cargarla.',
+            'archivo.extensions' => 'Cargue la pasiva del PCT como .xls, .xlsx o .csv.',
         ]);
 
         $carga = $importador->importar($seguimiento, $request->file('archivo'), $request->user());

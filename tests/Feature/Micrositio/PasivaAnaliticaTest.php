@@ -12,6 +12,8 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Writer\XLSX\Writer;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xls;
 
 uses(RefreshDatabase::class);
 
@@ -85,6 +87,26 @@ test('lee la grilla posicional del excel de Hacienda', function () {
         ->and($filas[0]['sector'])->toBe('22 — Educación')
         ->and($filas[0]['bpin'])->toBe('Sin BPIN')
         ->and($filas[0]['definitiva'])->toBe(15000000.0);
+});
+
+test('lee directamente la pasiva antigua de Hacienda en formato xls', function () {
+    $ruta = tempnam(sys_get_temp_dir(), 'pasiva-xls-').'.xls';
+    $libro = new Spreadsheet;
+    $libro->getActiveSheet()->fromArray([
+        ['INFORME MENSUAL DE EJECUCION PRESUPUESTAL GASTOS'],
+        ['IDENTIFICACION PRESUPUESTAL', 'CONCEPTO', 'DEFINITIVA', 'CERTIFICADOS', 'COMPROMISOS', 'OBLIGACIONES', 'PAGOS'],
+        ['0301 - 2.3.22', 'SECTOR: EDUCACIÓN', 0, 0, 0, 0, 0],
+        ['0301 - 2.3.22.1 - 25', 'Servicios educativos', 15000000, 10000000, 9000000, 8000000, 7000000],
+    ]);
+    (new Xls($libro))->save($ruta);
+    $libro->disconnectWorksheets();
+
+    $filas = app(LectorPasivaHacienda::class)->leer($ruta, 'xls');
+
+    expect($filas)->toHaveCount(1)
+        ->and($filas[0]['fuente_codigo'])->toBe('25')
+        ->and($filas[0]['definitiva'])->toBe(15000000.0)
+        ->and($filas[0]['pagado'])->toBe(7000000.0);
 });
 
 test('carga la pasiva en el esquema analitica y la expone en una vista de solo lectura', function () {

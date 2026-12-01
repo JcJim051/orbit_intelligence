@@ -15,6 +15,7 @@
         "laravel/tinker": "^3.0",
         "livewire/livewire": "^4.4",
         "openspout/openspout": "^4.23 || ^5.3",
+        "phpoffice/phpspreadsheet": "^5.12",
         "predis/predis": "^3.6"
     },
     "require-dev": {

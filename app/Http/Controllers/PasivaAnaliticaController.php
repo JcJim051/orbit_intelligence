@@ -15,7 +15,7 @@ class PasivaAnaliticaController extends Controller
         $this->authorize('import', PasivaRubro::class);
 
         $datos = $request->validate([
-            'archivo' => ['required', 'file', 'mimes:xlsx,csv,txt'],
+            'archivo' => ['required', 'file', 'extensions:xls,xlsx,csv,txt'],
             'corte' => ['nullable', 'date_format:Y-m-d'],
         ]);
 
