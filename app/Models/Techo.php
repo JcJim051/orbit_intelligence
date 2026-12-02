@@ -27,6 +27,8 @@ class Techo extends Model
         'valor_pasiva',
         'valor_ajuste',
         'valor',
+        'valor_comprometido_manual',
+        'valor_obligado_manual',
         'base',
         'pasiva_carga_id',
         'lineas_count',
@@ -41,6 +43,8 @@ class Techo extends Model
             'valor_pasiva' => 'decimal:2',
             'valor_ajuste' => 'decimal:2',
             'valor' => 'decimal:2',
+            'valor_comprometido_manual' => 'decimal:2',
+            'valor_obligado_manual' => 'decimal:2',
             'lineas_count' => 'integer',
         ];
     }
@@ -85,6 +89,19 @@ class Techo extends Model
     public function historial(): HasMany
     {
         return $this->hasMany(TechoHistorial::class)->latest('id');
+    }
+
+    public function valorReferencia(string $rubro): float
+    {
+        if ($rubro === 'asignado') {
+            return (float) $this->valor;
+        }
+
+        $manual = $this->getAttribute('valor_'.$rubro.'_manual');
+
+        return $manual !== null
+            ? (float) $manual
+            : (float) ($this->getAttribute('techo_'.$rubro.'_pasiva') ?? 0);
     }
 
     public function scopeDelSeguimiento(Builder $query, Seguimiento|int $seguimiento): void

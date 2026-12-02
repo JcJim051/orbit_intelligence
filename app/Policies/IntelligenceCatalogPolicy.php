@@ -41,7 +41,8 @@ class IntelligenceCatalogPolicy
 
     public function delete(User $user, Model $record): bool
     {
-        return $user->isAdmin();
+        return $user->canManageFullPddStructure()
+            && $this->canManageCatalog($user, $record);
     }
 
     public function export(User $user, mixed $subject = null): bool
@@ -65,7 +66,7 @@ class IntelligenceCatalogPolicy
 
     private function canManageCatalog(User $user, mixed $subject): bool
     {
-        if ($user->isAdmin()) {
+        if ($user->canManageFullPddStructure()) {
             return true;
         }
 

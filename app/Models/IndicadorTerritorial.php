@@ -58,6 +58,7 @@ class IndicadorTerritorial extends Model
         'Metros cuadrados' => 'Metros cuadrados',
         'Días' => 'Días',
         'Horas' => 'Horas',
+        'Minutos' => 'Minutos',
     ];
 
     protected $table = 'indicadores_territoriales';

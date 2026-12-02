@@ -291,12 +291,12 @@
         <div class="overflow-x-auto">
             <table data-siid-datatable data-page-length="25" data-search-placeholder="Buscar BPIN, proyecto, meta, fuente o estado…" class="seguimiento-dependencias-table w-full table-fixed text-xs">
                 <colgroup>
-                    <col class="w-[38%]">
+                    <col class="w-[36%]">
                     <col class="w-[11%]">
                     <col class="w-[16%]">
                     <col class="w-[13%]">
                     <col class="w-[14%]">
-                    <col class="w-[8%]">
+                    <col class="w-[10%]">
                 </colgroup>
                 <thead class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
                     <tr>
@@ -322,7 +322,15 @@
                                 <p class="mt-1 max-w-xl text-slate-700">{{ $proyecto->nombre }}</p>
                             </td>
                             <td class="px-4 py-4 align-top" data-label="Estado" data-filter-values="{{ $fila['estado'] }}">
-                                <span class="status {{ $fila['estado_clase'] }}">{{ $fila['estado'] }}</span>
+                                @if(! $fila['tiene_techo'])
+                                    @can('crearManual', [App\Models\Techo::class, $seguimiento, $dependencia])
+                                        <a class="btn-small whitespace-nowrap" href="{{ route('intelligence.reporte-mensual.techos.create-manual', [$seguimiento, $dependencia, $proyecto]) }}">Crear techo</a>
+                                    @else
+                                        <span class="status {{ $fila['estado_clase'] }}">{{ $fila['estado'] }}</span>
+                                    @endcan
+                                @else
+                                    <span class="status {{ $fila['estado_clase'] }}">{{ $fila['estado'] }}</span>
+                                @endif
                             </td>
                             <td class="px-4 py-4 align-top" data-label="Metas a reportar" data-filter-values="{{ $tipoActividad }}">
                                 <p class="font-semibold">{{ number_format($fila['actividades']->count(), 0, ',', '.') }} meta(s)</p>
@@ -340,13 +348,12 @@
                             <td class="px-4 py-4 align-top" data-label="Ejecución">
                                 <p class="font-semibold">{{ $money($fila['comprometido']) }}</p>
                                 <p class="text-xs text-slate-500">Obligado {{ $money($fila['obligado']) }}</p>
-                                <p class="text-xs text-slate-500">Pagado {{ $money($fila['pagado']) }}</p>
                             </td>
                             <td class="px-4 py-4 align-top" data-label="Acción">
                                 @if($fila['url_reporte'])
-                                    <a class="btn-primary whitespace-nowrap" href="{{ $fila['url_reporte'] }}">Abrir reporte</a>
+                                    <a class="btn-primary w-full max-w-full whitespace-normal text-center leading-tight" href="{{ $fila['url_reporte'] }}">Abrir reporte</a>
                                 @else
-                                    <span class="text-xs font-semibold text-amber-700">No se puede reportar sin techo en este corte.</span>
+                                    <span class="text-xs font-semibold text-amber-700">Requiere un techo para habilitar el reporte.</span>
                                 @endif
                             </td>
                         </tr>

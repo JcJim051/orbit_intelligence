@@ -167,7 +167,8 @@
                     @csrf
                     <label class="field">
                         <span>{{ $seguimiento->pasivaVigente ? 'Reemplazar pasiva' : 'Cargar pasiva' }}</span>
-                        <input type="file" name="archivo" accept=".xlsx,.csv" required>
+                        <input type="file" name="archivo" accept=".xls,.xlsx,.csv" required>
+                        <small><strong>Archivo esperado:</strong> Ejecucion Presupuestal Noviembre 2026.xls (informe InfMesPptoCDP).</small>
                     </label>
                     <button class="btn-primary w-full">Guardar pasiva</button>
                     <p class="text-xs text-slate-500">Una nueva carga reemplaza la vigente y recalcula los techos, conservando historial.</p>

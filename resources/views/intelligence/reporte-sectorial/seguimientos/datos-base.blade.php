@@ -34,14 +34,14 @@
                         @if($seguimiento->pasivaVigente)
                             Vigente: {{ $seguimiento->pasivaVigente->nombre_original }} ({{ $seguimiento->pasivaVigente->lineas_total }} líneas, {{ $seguimiento->pasivaVigente->lineas_pendientes }} pendientes) · cargada por {{ $seguimiento->pasivaVigente->subidoPor?->name }} el {{ $seguimiento->pasivaVigente->created_at->format('d/m/Y H:i') }} · base del techo: {{ str_replace('_', ' ', $seguimiento->pasivaVigente->base_techo) }}.
                         @else
-                            Aún no hay pasiva. Adjunte el informe de ejecución presupuestal de gastos (InfMesPptoCDP) en .xlsx o .csv.
+                            Aún no hay pasiva. Adjunte el informe de ejecución presupuestal de gastos (InfMesPptoCDP) en .xls, .xlsx o .csv.
                         @endif
                         Una nueva carga reemplaza a la anterior y recalcula los techos (queda en el historial).
                     </p>
                 </div>
                 <form method="post" action="{{ route('intelligence.reporte-mensual.pasivas.store', $seguimiento) }}" enctype="multipart/form-data" class="flex flex-col gap-2 sm:flex-row sm:items-center">
                     @csrf
-                    <label class="field sm:min-w-64"><span class="sr-only">Archivo de pasiva</span><input type="file" name="archivo" accept=".xlsx,.csv" required></label>
+                    <label class="field sm:min-w-64"><span class="sr-only">Archivo de pasiva</span><input type="file" name="archivo" accept=".xls,.xlsx,.csv" required></label>
                     <button class="btn-primary">Cargar pasiva</button>
                 </form>
             </div>

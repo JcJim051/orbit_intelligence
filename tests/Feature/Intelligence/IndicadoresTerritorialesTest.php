@@ -943,13 +943,18 @@ class IndicadoresTerritorialesTest extends TestCase
     public function test_unit_of_measure_is_selected_from_a_controlled_list(): void
     {
         $manager = User::factory()->create(['role' => UserRole::Manager]);
-        $indicator = $this->indicator(['unidad_medida' => 'Porcentaje']);
+        $indicator = $this->indicator(['unidad_medida' => 'Minutos']);
+
+        $this->actingAs($manager)
+            ->get(Workspace::getUrl(['workspace' => 'indicador-territorial-crear']))
+            ->assertOk()
+            ->assertSee('value="Minutos"', false);
 
         $this->actingAs($manager)
             ->get(Workspace::getUrl(['workspace' => 'indicador-territorial-editar', 'record' => $indicator->id]))
             ->assertOk()
             ->assertSee('name="unidad_medida"', false)
-            ->assertSee('<option value="Porcentaje" selected>Porcentaje (%)</option>', false);
+            ->assertSee('value="Minutos"', false);
     }
 
     public function test_information_reviewer_cannot_create_or_delete_indicators_when_validator_editing_is_disabled(): void

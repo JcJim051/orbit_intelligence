@@ -11,7 +11,7 @@ enum OrigenCambioTecho: string
     {
         return match ($this) {
             self::CargaPasiva => 'Calculado desde la pasiva',
-            self::AjusteManual => 'Ajuste manual de la Gerencia',
+            self::AjusteManual => 'Registro o ajuste manual',
         };
     }
 }

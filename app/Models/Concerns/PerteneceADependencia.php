@@ -3,6 +3,7 @@
 namespace App\Models\Concerns;
 
 use App\Models\Scopes\DependenciaScope;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -36,6 +37,11 @@ trait PerteneceADependencia
     protected function rutaDependencia(): ?string
     {
         return null;
+    }
+
+    public function omiteFiltroDependenciaPara(User $user): bool
+    {
+        return false;
     }
 
     /**

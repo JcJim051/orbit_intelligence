@@ -270,6 +270,7 @@ class Workspace extends Page
     private function authorizeWorkspace(?User $user): void
     {
         abort_unless($user, 403);
+
         abort_if($user->hasDedicatedBankRole(), 403);
 
         if ($user->hasDedicatedInvestmentRole()) {

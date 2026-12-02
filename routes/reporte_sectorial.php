@@ -30,6 +30,8 @@ Route::prefix('reporte-mensual')->name('reporte-mensual.')->group(function () {
     Route::get('/evidencias/{evidencia}/ver', [EvidenciaController::class, 'preview'])->name('evidencias.preview');
     Route::delete('/evidencias/{evidencia}', [EvidenciaController::class, 'destroy'])->name('evidencias.destroy');
     Route::post('/techos/{techo}/ajuste', [TechoController::class, 'ajustar'])->name('techos.ajustar');
+    Route::get('/{seguimiento}/dependencias/{dependencia}/proyectos/{proyecto}/techos/crear', [TechoController::class, 'create'])->name('techos.create-manual');
+    Route::post('/{seguimiento}/dependencias/{dependencia}/proyectos/{proyecto}/techos', [TechoController::class, 'store'])->name('techos.store-manual');
 
     Route::get('/{seguimiento}', fn (Seguimiento $seguimiento) => redirect(Workspace::getUrl([
         'workspace' => 'seguimiento',

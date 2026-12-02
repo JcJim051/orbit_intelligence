@@ -20,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(LogMeetingUploadAttempt::class);
         $middleware->trustProxies(at: env('TRUSTED_PROXIES', '127.0.0.1'));
+        $middleware->redirectUsersTo('/gestion');
         $middleware->alias([
             'active' => EnsureActiveUser::class,
             'role' => EnsureRole::class,

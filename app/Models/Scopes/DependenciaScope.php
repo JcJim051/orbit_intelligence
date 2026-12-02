@@ -21,7 +21,8 @@ class DependenciaScope implements Scope
     {
         $user = Auth::user();
 
-        if (! $user instanceof User || $user->veTodosLosSectores()) {
+        /** @var Model&PerteneceADependencia $model */
+        if (! $user instanceof User || $user->veTodosLosSectores() || $model->omiteFiltroDependenciaPara($user)) {
             return;
         }
 
@@ -33,7 +34,6 @@ class DependenciaScope implements Scope
             return;
         }
 
-        /** @var Model&PerteneceADependencia $model */
         $model->filtrarPorDependencias($builder, $dependenciaIds);
     }
 }

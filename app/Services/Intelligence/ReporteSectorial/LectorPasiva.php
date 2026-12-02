@@ -9,9 +9,10 @@ use OpenSpout\Reader\CSV\Options as CsvOptions;
 use OpenSpout\Reader\CSV\Reader as CsvReader;
 use OpenSpout\Reader\ReaderInterface;
 use OpenSpout\Reader\XLSX\Reader as XlsxReader;
+use PhpOffice\PhpSpreadsheet\Reader\Xls as XlsReader;
 
 /**
- * Lee la pasiva del PCT (InfMesPptoCDP) en .xlsx o .csv con openspout.
+ * Lee la pasiva del PCT (InfMesPptoCDP) en .xls, .xlsx o .csv.
  * Detecta la fila de encabezados y traduce las columnas según config('reporte_sectorial.pasiva.columnas').
  */
 class LectorPasiva
@@ -21,50 +22,38 @@ class LectorPasiva
      */
     public function leer(string $ruta, string $extension): array
     {
-        $reader = $this->reader($ruta, strtolower($extension));
-        $reader->open($ruta);
-
         $mapa = null;
         $filas = [];
         $numero = 0;
         $filaAnterior = null;
         $limiteBusqueda = (int) config('reporte_sectorial.pasiva.filas_busqueda_encabezado', 20);
 
-        try {
-            foreach ($reader->getSheetIterator() as $hoja) {
-                foreach ($hoja->getRowIterator() as $row) {
-                    $numero++;
-                    $valores = array_map(fn (mixed $valor): mixed => $valor instanceof Cell ? $valor->getValue() : $valor, $row->toArray());
+        foreach ($this->filas($ruta, strtolower($extension)) as $valores) {
+            $numero++;
 
-                    if ($mapa === null) {
-                        $mapa = $this->mapaEncabezados($valores, $filaAnterior);
+            if ($mapa === null) {
+                $mapa = $this->mapaEncabezados($valores, $filaAnterior);
 
-                        if ($mapa === null && $numero >= $limiteBusqueda) {
-                            break 2;
-                        }
-
-                        $filaAnterior = $valores;
-
-                        continue;
-                    }
-
-                    $registro = [];
-
-                    foreach ($mapa as $campo => $indice) {
-                        $registro[$campo] = $valores[$indice] ?? null;
-                    }
-
-                    if (trim((string) ($registro['identificacion'] ?? '')) === '') {
-                        continue;
-                    }
-
-                    $filas[] = ['fila' => $numero, 'valores' => $registro];
+                if ($mapa === null && $numero >= $limiteBusqueda) {
+                    break;
                 }
 
-                break;
+                $filaAnterior = $valores;
+
+                continue;
             }
-        } finally {
-            $reader->close();
+
+            $registro = [];
+
+            foreach ($mapa as $campo => $indice) {
+                $registro[$campo] = $valores[$indice] ?? null;
+            }
+
+            if (trim((string) ($registro['identificacion'] ?? '')) === '') {
+                continue;
+            }
+
+            $filas[] = ['fila' => $numero, 'valores' => $registro];
         }
 
         if ($mapa === null) {
@@ -164,8 +153,49 @@ class LectorPasiva
         }
 
         throw ValidationException::withMessages([
-            'archivo' => 'Formato no admitido. Guarde la pasiva del PCT como .xlsx o .csv.',
+            'archivo' => 'Formato no admitido. Cargue la pasiva del PCT como .xls, .xlsx o .csv.',
         ]);
+    }
+
+    /**
+     * @return \Generator<int, list<mixed>>
+     */
+    private function filas(string $ruta, string $extension): \Generator
+    {
+        if ($extension === 'xls') {
+            $reader = new XlsReader;
+            $reader->setReadDataOnly(true);
+            $libro = $reader->load($ruta);
+
+            try {
+                foreach ($libro->getSheet(0)->toArray(null, true, true, false) as $fila) {
+                    yield array_values($fila);
+                }
+            } finally {
+                $libro->disconnectWorksheets();
+                unset($libro);
+            }
+
+            return;
+        }
+
+        $reader = $this->reader($ruta, $extension);
+        $reader->open($ruta);
+
+        try {
+            foreach ($reader->getSheetIterator() as $hoja) {
+                foreach ($hoja->getRowIterator() as $row) {
+                    yield array_map(
+                        fn (mixed $valor): mixed => $valor instanceof Cell ? $valor->getValue() : $valor,
+                        $row->toArray(),
+                    );
+                }
+
+                break;
+            }
+        } finally {
+            $reader->close();
+        }
     }
 
     /**

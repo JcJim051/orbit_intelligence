@@ -33,6 +33,6 @@ class ProyectoPolicy
 
     public function delete(User $user, Proyecto $proyecto): bool
     {
-        return $user->isAdmin();
+        return $user->canManageFullPddStructure();
     }
 }

@@ -65,6 +65,8 @@ class GoalTrackingRolesAuthorizationTest extends TestCase
 
         $this->assertTrue($adminInvestment->puedeAccederDependenciaSeguimiento($assigned->id));
         $this->assertFalse($adminInvestment->puedeAccederDependenciaSeguimiento($other->id));
+        $this->assertTrue($adminInvestment->veTodosLosProyectos());
+        $this->assertFalse($adminInvestment->veTodosLosSectores());
         $this->assertTrue($adminInvestment->puedeRevisarDependenciaSeguimiento($assigned->id));
         $this->assertFalse($adminInvestment->puedeRevisarDependenciaSeguimiento($other->id));
         $this->assertTrue($managerInvestment->puedeAccederDependenciaSeguimiento($assigned->id));

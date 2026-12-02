@@ -46,9 +46,9 @@
             <h1 class="page-title">{{ $meta->codigo }}</h1>
             <p class="page-subtitle max-w-4xl">{{ $meta->nombre }}</p>
         </div>
-        @if(auth()->user()?->isAdmin())
+        @can('update', $meta)
             <a class="btn-secondary" href="{{ \App\Filament\Pages\Workspace::getUrl(['workspace' => 'meta-producto-editar', 'record' => $meta->getRouteKey()]) }}">Editar catálogo</a>
-        @endif
+        @endcan
     </header>
 
     <section class="grid gap-4 lg:grid-cols-4">
@@ -136,7 +136,7 @@
                     <strong>{{ $metaResultado?->indicador?->nombre ?? 'Sin indicador resultado' }}</strong>.
                 </p>
             </div>
-            @if($odsReview && auth()->user()?->isAdmin())
+            @if($odsReview && auth()->user()?->canReviewOdsIndicators())
                 <div class="flex flex-wrap gap-2">
                     <a class="btn-secondary" href="{{ \App\Filament\Pages\Workspace::getUrl(['workspace' => 'revision-ods-detalle', 'record' => $odsReview->getRouteKey()]) }}">Abrir revisión ODS</a>
                 </div>
@@ -150,7 +150,7 @@
         @elseif($odsApprovedLinks->isEmpty())
             <div class="px-5 py-8 text-center text-slate-500">
                 <p>La revisión ODS existe, pero todavía no tiene indicadores ODS aprobados.</p>
-                @if($odsPendingLinks->isNotEmpty() && auth()->user()?->isAdmin())
+                @if($odsPendingLinks->isNotEmpty() && auth()->user()?->canReviewOdsIndicators())
                     <a class="mt-3 inline-flex text-sm font-semibold text-emerald-700" href="{{ \App\Filament\Pages\Workspace::getUrl(['workspace' => 'revision-ods-detalle', 'record' => $odsReview->getRouteKey()]) }}">
                         Ver {{ $odsPendingLinks->count() }} indicador(es) en revisión
                     </a>
@@ -223,7 +223,7 @@
             @if($odsPendingLinks->isNotEmpty())
                 <div class="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
                     Hay {{ $odsPendingLinks->count() }} relación(es) ODS en revisión que aún no se muestran aquí.
-                    @if(auth()->user()?->isAdmin())
+                    @if(auth()->user()?->canReviewOdsIndicators())
                         <a class="font-semibold text-emerald-700" href="{{ \App\Filament\Pages\Workspace::getUrl(['workspace' => 'revision-ods-detalle', 'record' => $odsReview->getRouteKey()]) }}">Abrir revisión ODS</a>
                     @endif
                 </div>

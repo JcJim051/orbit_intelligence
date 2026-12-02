@@ -42,6 +42,15 @@ class ManagementPortalTest extends TestCase
         $this->get('/gestion')->assertRedirect(route('login'));
     }
 
+    public function test_authenticated_user_visiting_login_is_sent_to_management_portal(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('login'))
+            ->assertRedirect('/gestion');
+    }
+
     public function test_inactive_user_cannot_enter_the_management_panel(): void
     {
         $user = User::factory()->create(['active' => false]);

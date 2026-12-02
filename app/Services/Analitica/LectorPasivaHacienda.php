@@ -8,6 +8,7 @@ use Illuminate\Validation\ValidationException;
 use OpenSpout\Reader\CSV\Options as CsvOptions;
 use OpenSpout\Reader\CSV\Reader as CsvReader;
 use OpenSpout\Reader\XLSX\Reader as XlsxReader;
+use PhpOffice\PhpSpreadsheet\Reader\Xls as XlsReader;
 
 /**
  * Lee el informe mensual de ejecución presupuestal de gastos de Hacienda.
@@ -271,11 +272,27 @@ class LectorPasivaHacienda
      */
     private function filas(string $ruta, string $extension): array
     {
+        if ($extension === 'xls') {
+            $reader = new XlsReader;
+            $reader->setReadDataOnly(true);
+            $libro = $reader->load($ruta);
+
+            try {
+                return array_map(
+                    fn (array $fila): array => array_values($fila),
+                    $libro->getSheet(0)->toArray(null, true, true, false),
+                );
+            } finally {
+                $libro->disconnectWorksheets();
+                unset($libro);
+            }
+        }
+
         $reader = match ($extension) {
             'xlsx' => new XlsxReader,
             'csv', 'txt' => new CsvReader($this->opcionesCsv($this->delimitador($ruta))),
             default => throw ValidationException::withMessages([
-                'archivo' => 'Formato no admitido. Use la pasiva de Hacienda en .xlsx o .csv.',
+                'archivo' => 'Formato no admitido. Use la pasiva de Hacienda en .xls, .xlsx o .csv.',
             ]),
         };
 

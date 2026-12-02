@@ -33,6 +33,8 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Writer\XLSX\Writer;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xls;
 use Tests\TestCase;
 
 class ReporteSectorialTest extends TestCase
@@ -103,7 +105,7 @@ class ReporteSectorialTest extends TestCase
         $this->assertFalse($seguimiento->usaRegionalizacion());
     }
 
-    public function test_un_corte_operativo_puede_guardar_regionalizacion_por_meta(): void
+    public function test_un_corte_operativo_activa_automaticamente_ambos_canales_de_regionalizacion(): void
     {
         $this->actingAs($this->admin)
             ->post(route('intelligence.reporte-mensual.store'), [
@@ -111,13 +113,39 @@ class ReporteSectorialTest extends TestCase
                 'mes' => 2,
                 'modo_captura' => Seguimiento::MODO_OPERATIVO,
                 'modo_regionalizacion' => Seguimiento::REGIONALIZACION_META,
+                'focalizacion_activa' => false,
+                'distribucion_financiera_activa' => false,
             ])
             ->assertRedirect();
 
         $seguimiento = Seguimiento::query()->sole();
-        $this->assertSame(Seguimiento::REGIONALIZACION_META, $seguimiento->modo_regionalizacion);
+        $this->assertSame(Seguimiento::REGIONALIZACION_PROYECTO, $seguimiento->modo_regionalizacion);
         $this->assertTrue($seguimiento->usaRegionalizacion());
-        $this->assertTrue($seguimiento->regionalizaPorMeta());
+        $this->assertTrue($seguimiento->usaFocalizacion());
+        $this->assertTrue($seguimiento->usaDistribucionFinanciera());
+        $this->assertFalse($seguimiento->regionalizaPorMeta());
+    }
+
+    public function test_los_formularios_del_seguimiento_no_exponen_controles_de_regionalizacion(): void
+    {
+        $seguimiento = Seguimiento::factory()->create();
+
+        $this->actingAs($this->admin)
+            ->followingRedirects()
+            ->get(route('intelligence.reporte-mensual.index'))
+            ->assertOk()
+            ->assertSee('name="modo_captura"', false)
+            ->assertDontSee('name="modo_regionalizacion"', false)
+            ->assertDontSee('name="focalizacion_activa"', false)
+            ->assertDontSee('name="distribucion_financiera_activa"', false);
+
+        $this->followingRedirects()
+            ->get(route('intelligence.reporte-mensual.edit', $seguimiento))
+            ->assertOk()
+            ->assertSee('name="modo_captura"', false)
+            ->assertDontSee('name="modo_regionalizacion"', false)
+            ->assertDontSee('name="focalizacion_activa"', false)
+            ->assertDontSee('name="distribucion_financiera_activa"', false);
     }
 
     public function test_la_pasiva_deriva_techos_por_proyecto_fuente_y_dependencia_con_las_reglas(): void
@@ -169,6 +197,25 @@ class ReporteSectorialTest extends TestCase
         $this->assertSame(700, $filas[0]['valores']['compromisos']);
         $this->assertSame(600, $filas[0]['valores']['obligaciones']);
         $this->assertSame(500, $filas[0]['valores']['pagos']);
+    }
+
+    public function test_lector_pasiva_acepta_el_excel_xls_original_del_pct(): void
+    {
+        $ruta = tempnam(sys_get_temp_dir(), 'pasiva-xls-').'.xls';
+        $libro = new Spreadsheet;
+        $libro->getActiveSheet()->fromArray([
+            ['INFORME MENSUAL DE EJECUCION PRESUPUESTAL GASTOS'],
+            ['IDENTIFICACION PRESUPUESTAL', 'CONCEPTO', 'INICIAL', 'DEFINITIVA', 'CERTIFICADOS', 'COMPROMISOS', 'OBLIGACIONES', 'PAGOS'],
+            ['030701 - 2.3.45.4503.1000.001.2.3.2.02.02.008 - 20', 'Servicios', 1000, 900, 800, 700, 600, 500],
+        ]);
+        (new Xls($libro))->save($ruta);
+        $libro->disconnectWorksheets();
+
+        $filas = (new LectorPasiva)->leer($ruta, 'xls');
+
+        $this->assertCount(1, $filas);
+        $this->assertSame(900.0, LectorPasiva::numero($filas[0]['valores']['apropiacion_definitiva']));
+        $this->assertSame(500.0, LectorPasiva::numero($filas[0]['valores']['pagos']));
     }
 
     public function test_recargar_la_pasiva_recalcula_los_techos_y_deja_historial(): void
@@ -292,7 +339,7 @@ class ReporteSectorialTest extends TestCase
         $ejecucion = EjecucionFinanciera::query()->withoutGlobalScopes()->sole();
         $this->assertSame('80000000.00', $ejecucion->comprometido);
         $this->assertSame('70000000.00', $ejecucion->obligado);
-        $this->assertSame('70000000.00', $ejecucion->pagado);
+        $this->assertSame('0.00', $ejecucion->pagado);
 
         $this->post(route('intelligence.reporte-mensual.historicas.importar', [$seguimiento, $carga]))
             ->assertRedirect()
@@ -651,7 +698,7 @@ class ReporteSectorialTest extends TestCase
         ])->assertForbidden();
 
         $this->actingAs($this->gerencia)
-            ->post(route('intelligence.reporte-mensual.techos.ajustar', $techoPropio), ['valor' => 400000000, 'motivo' => 'Adición aprobada por decreto pendiente en PCT', 'soporte' => UploadedFile::fake()->create('decreto.pdf', 20, 'application/pdf')])
+            ->post(route('intelligence.reporte-mensual.techos.ajustar', $techoPropio), ['valor' => 400000000, 'comprometido' => 274450000, 'obligado' => 165240000, 'motivo' => 'Adición aprobada por decreto pendiente en PCT', 'soporte' => UploadedFile::fake()->create('decreto.pdf', 20, 'application/pdf')])
             ->assertRedirect();
 
         $techoPropio->refresh();
@@ -673,6 +720,8 @@ class ReporteSectorialTest extends TestCase
         $this->actingAs($this->sectorPlaneacion)
             ->put($ruta, ['ejecucion' => [['actividad_id' => $actividad->id, 'fuente_financiacion_id' => $this->propios->id, 'comprometido' => 200000000, 'obligado' => 100000000, 'pagado' => 50000000]]])
             ->assertSessionHasNoErrors();
+
+        $this->assertSame(0.0, (float) EjecucionFinanciera::query()->where('actividad_id', $actividad->id)->value('pagado'));
 
         $this->put($ruta, ['ejecucion' => [['actividad_id' => $otra->id, 'fuente_financiacion_id' => $this->propios->id, 'comprometido' => 74450001, 'obligado' => 0, 'pagado' => 0]]])
             ->assertSessionHasErrors(['ejecucion.fuente.'.$this->propios->id.'.comprometido' => '20 — Ingresos corrientes de libre destinación — Comprometido: el total reportado ($274.450.001) supera el techo de la pasiva ($274.450.000) por $1.']);

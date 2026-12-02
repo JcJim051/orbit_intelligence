@@ -260,7 +260,7 @@ class ProyectoController extends Controller
             'dependencia' => $request->integer('dependencia') ?: null,
             'estado' => (string) $request->query('estado', ''),
         ];
-        $visibleDependenciaIds = $request->user()->veTodosLosSectores()
+        $visibleDependenciaIds = $request->user()->veTodosLosProyectos()
             ? null
             : $request->user()->dependenciaIdsAsignadas();
 
@@ -286,7 +286,11 @@ class ProyectoController extends Controller
                 ->whereHas('dependencias', fn (Builder $dependencias) => $dependencias->whereKey($dependenciaId)))
             ->when($filters['estado'] === 'activo', fn (Builder $query) => $query->where('activo', true))
             ->when($filters['estado'] === 'inactivo', fn (Builder $query) => $query->where('activo', false))
-            ->orderByRaw("regexp_replace(bpin, '\\D', '', 'g')::numeric desc")
+            ->when(
+                DB::getDriverName() === 'pgsql',
+                fn (Builder $query) => $query->orderByRaw("regexp_replace(bpin, '\\D', '', 'g')::numeric desc"),
+                fn (Builder $query) => $query->orderByDesc('bpin'),
+            )
             ->orderByDesc('id')
             ->get();
 
@@ -308,7 +312,7 @@ class ProyectoController extends Controller
     {
         $this->authorize('view', $proyecto);
         $user = request()->user();
-        $visibleDependenciaIds = $user->veTodosLosSectores() ? null : $user->dependenciaIdsAsignadas();
+        $visibleDependenciaIds = $user->veTodosLosProyectos() ? null : $user->dependenciaIdsAsignadas();
 
         $proyecto->load([
             'dependencias',

@@ -30,7 +30,7 @@ class SeguimientoPolicy
 
     public function cargarPasiva(User $user, Seguimiento $seguimiento): bool
     {
-        return $user->isAdmin() && ! $seguimiento->estaCerrado();
+        return $user->canManageFullPddStructure() && ! $seguimiento->estaCerrado();
     }
 
     public function importarHistorico(User $user, Seguimiento $seguimiento): bool

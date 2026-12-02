@@ -52,6 +52,11 @@ class Proyecto extends Model
         $query->whereHas('dependencias', fn (Builder $dependencias) => $dependencias->whereIn('dependencias.id', $dependenciaIds));
     }
 
+    public function omiteFiltroDependenciaPara(User $user): bool
+    {
+        return $user->veTodosLosProyectos();
+    }
+
     public function dependencias(): BelongsToMany
     {
         return $this->belongsToMany(Dependencia::class, 'dependencia_proyecto')

@@ -59,7 +59,6 @@ class ReporteProyectoController extends Controller
         $reportadoPorFuente = $ejecuciones->groupBy('fuente_financiacion_id')->map(fn ($filas): array => [
             'comprometido' => (float) $filas->sum('comprometido'),
             'obligado' => (float) $filas->sum('obligado'),
-            'pagado' => (float) $filas->sum('pagado'),
         ]);
         $focalizacionActual = $reporte->exists ? $reporte->focalizaciones()->get()->keyBy('municipio_id') : collect();
         $distribuciones = $reporte->exists
@@ -155,7 +154,6 @@ class ReporteProyectoController extends Controller
             'ejecucion.*.programado' => ['nullable', 'numeric', 'min:0'],
             'ejecucion.*.comprometido' => ['required', 'numeric', 'min:0'],
             'ejecucion.*.obligado' => ['required', 'numeric', 'min:0'],
-            'ejecucion.*.pagado' => ['required', 'numeric', 'min:0'],
         ]);
 
         $this->servicio->guardarEjecucion($reporte, array_values($datos['ejecucion']));
@@ -247,7 +245,6 @@ class ReporteProyectoController extends Controller
             'distribucion.*.programado' => ['nullable', 'numeric', 'min:0'],
             'distribucion.*.comprometido' => ['nullable', 'numeric', 'min:0'],
             'distribucion.*.obligado' => ['nullable', 'numeric', 'min:0'],
-            'distribucion.*.pagado' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $this->servicio->guardarDistribucion($reporte, array_values($datos['distribucion']));
@@ -268,7 +265,6 @@ class ReporteProyectoController extends Controller
             'trazadores.*.asignado' => ['nullable', 'numeric', 'min:0'],
             'trazadores.*.comprometido' => ['nullable', 'numeric', 'min:0'],
             'trazadores.*.obligado' => ['nullable', 'numeric', 'min:0'],
-            'trazadores.*.pagado' => ['nullable', 'numeric', 'min:0'],
             'justificacion_trazadores' => ['nullable', 'string', 'max:4000'],
         ]);
         $this->servicio->guardarTrazadores($reporte, array_values($datos['trazadores']), $datos['justificacion_trazadores'] ?? null, $request->user());
