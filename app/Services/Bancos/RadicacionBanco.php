@@ -129,14 +129,10 @@ class RadicacionBanco
         $this->avanzarFirma($solicitud, $revisor, BankRequestStatus::Aceptado, BankRequestStatus::EnFirma, $archivo, BankRequestFileKind::VistoBueno);
     }
 
-    public function cargarFirmado(BankRequest $solicitud, User $gerente, UploadedFile $archivo): void
+    public function enviarCertificadoFirmado(BankRequest $solicitud, User $gerente, ?UploadedFile $archivo): void
     {
-        $this->avanzarFirma($solicitud, $gerente, BankRequestStatus::EnFirma, BankRequestStatus::Firmado, $archivo, BankRequestFileKind::Firmado);
-    }
-
-    public function radicarCertificado(BankRequest $solicitud, User $gerente): void
-    {
-        $this->avanzarFirma($solicitud, $gerente, BankRequestStatus::Firmado, BankRequestStatus::Radicado);
+        $desde = $archivo === null ? BankRequestStatus::Firmado : BankRequestStatus::EnFirma;
+        $this->avanzarFirma($solicitud, $gerente, $desde, BankRequestStatus::Radicado, $archivo, BankRequestFileKind::Firmado);
         $solicitud->refresh();
         $this->enviar(fn () => Mail::to($solicitud->email)->send(new EstadoActualizado(
             $solicitud,
@@ -185,7 +181,6 @@ class RadicacionBanco
 
                 $this->registrarEstado($bloqueada, $hasta, $actor, match ($hasta) {
                     BankRequestStatus::EnFirma => 'El documento fue enviado a gerencia con visto bueno.',
-                    BankRequestStatus::Firmado => 'Gerencia cargó el certificado firmado.',
                     BankRequestStatus::Radicado => 'Gerencia radicó el certificado y habilitó su descarga.',
                 });
             });

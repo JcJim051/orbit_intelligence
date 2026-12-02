@@ -6,11 +6,15 @@
     $anexo = $solicitud->archivoActual(BankRequestFileKind::Anexo);
     $vistoBueno = $solicitud->archivoActual(BankRequestFileKind::VistoBueno);
     $firmado = $solicitud->archivoActual(BankRequestFileKind::Firmado);
-    $versionVigente = max($formato?->version ?? 1, $anexo?->version ?? 1);
-    $anteriores = $solicitud->files
-        ->whereIn('kind', [BankRequestFileKind::Formato, BankRequestFileKind::Anexo])
-        ->sortBy('id')->groupBy('version')
-        ->reject(fn ($archivos, $version): bool => (int) $version === (int) $versionVigente);
+    $versionVigente = $formato?->version ?? $anexo?->version ?? 1;
+    $anexo = $anexo?->version === $versionVigente ? $anexo : null;
+    $mostrarVersionesAnteriores = ! auth()->user()?->isInvestmentManager();
+    if ($mostrarVersionesAnteriores) {
+        $anteriores = $solicitud->files
+            ->whereIn('kind', [BankRequestFileKind::Formato, BankRequestFileKind::Anexo])
+            ->sortBy('id')->groupBy('version')
+            ->reject(fn ($archivos, $version): bool => (int) $version === (int) $versionVigente);
+    }
     $eventos = $solicitud->events->sortBy('id');
     $estado = $solicitud->status instanceof BankRequestStatus ? $solicitud->status : BankRequestStatus::Recibido;
 @endphp
@@ -81,7 +85,7 @@
                     <p>Gerencia debe comparar el documento con el formato y el anexo recibidos, descargarlo, firmarlo y cargar la versión firmada.</p>
                     @break
                 @case(BankRequestStatus::Firmado)
-                    <p>El certificado firmado está guardado. Gerencia puede radicarlo para habilitar la descarga en la consulta pública.</p>
+                    <p>El certificado firmado está guardado y listo para enviar a la secretaría.</p>
                     @break
                 @case(BankRequestStatus::Radicado)
                     <p>El certificado está disponible en la consulta pública usando el número de seguimiento.</p>
@@ -106,7 +110,7 @@
                 @if ($estado === BankRequestStatus::EnFirma)
                     <div class="banco-decisiones"><button type="button" class="es-aceptar" wire:click="mountAction('cargarFirmado')">Cargar certificado firmado</button></div>
                 @elseif ($estado === BankRequestStatus::Firmado)
-                    <div class="banco-decisiones"><button type="button" class="es-aceptar" wire:click="mountAction('radicar')">Radicar</button></div>
+                    <div class="banco-decisiones"><button type="button" class="es-aceptar" wire:click="mountAction('cargarFirmado')">Enviar certificado guardado</button></div>
                 @endif
             @endcan
         </section>
@@ -116,6 +120,7 @@
         <h3 id="paso-traza">3. Trazabilidad</h3>
         <p>Cada cambio de estado y cada reenvío queda en este expediente.</p>
 
+        @if ($mostrarVersionesAnteriores)
         <h4>Versiones anteriores</h4>
         @if ($anteriores->isEmpty())
             <p class="banco-vacio">Todavía no hay correcciones. Si devuelve el formato, la nueva carga aparecerá aquí.</p>
@@ -131,6 +136,7 @@
                     @endforeach
                 </ul>
             @endforeach
+        @endif
         @endif
 
         <h4>Historial</h4>

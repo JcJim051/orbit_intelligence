@@ -12,6 +12,12 @@ enum BankRequestStatus: string
     case Firmado = 'firmado';
     case Radicado = 'radicado';
 
+    /** @return list<self> */
+    public static function estadosVisiblesParaGerencia(): array
+    {
+        return [self::EnFirma, self::Firmado, self::Radicado];
+    }
+
     public function label(): string
     {
         return match ($this) {

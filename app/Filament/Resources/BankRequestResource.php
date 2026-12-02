@@ -53,6 +53,10 @@ class BankRequestResource extends Resource
         $query = parent::getEloquentQuery()->with('dependencia');
         $user = auth()->user();
 
+        if ($user instanceof User && $user->isInvestmentManager()) {
+            $query->whereIn('status', BankRequestStatus::estadosVisiblesParaGerencia());
+        }
+
         if ($user instanceof User && $user->hasDedicatedBankRole()) {
             $ids = $user->dependenciaIdsAsignadas();
             $query->whereIn('dependencia_id', $ids === [] ? [0] : $ids);

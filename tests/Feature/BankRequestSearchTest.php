@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\BankRequestStatus;
 use App\Enums\UserRole;
 use App\Filament\Resources\BankRequestResource\Pages\ListBankRequests;
 use App\Models\BankRequest;
@@ -35,11 +36,12 @@ class BankRequestSearchTest extends TestCase
         $otra = Dependencia::factory()->create(['nombre' => 'Dependencia sin coincidencias']);
         $match = BankRequest::factory()->create([
             'dependencia_id' => $propia->id, 'numero_seguimiento' => 'BP-2026-ENCONTRAR',
+            'status' => BankRequestStatus::EnFirma,
             'official_name' => 'Persona Encontrada', 'contract_reference' => '00123456',
             'subject' => '9876543210', 'procedure_type' => 'bank_certificate', 'contract_type' => 'cps_new',
         ]);
-        $noMatch = BankRequest::factory()->create(['dependencia_id' => $propia->id, 'subject' => '222222']);
-        BankRequest::factory()->create(['dependencia_id' => $otra->id, 'subject' => '333333']);
+        $noMatch = BankRequest::factory()->create(['dependencia_id' => $propia->id, 'subject' => '222222', 'status' => BankRequestStatus::EnFirma]);
+        BankRequest::factory()->create(['dependencia_id' => $otra->id, 'subject' => '333333', 'status' => BankRequestStatus::EnFirma]);
 
         Livewire::actingAs($manager)->test(ListBankRequests::class)
             ->assertSee('Buscar solicitudes')
@@ -59,8 +61,8 @@ class BankRequestSearchTest extends TestCase
         $manager = User::factory()->create(['role' => UserRole::InvestmentManager]);
         $a = Dependencia::factory()->create(['nombre' => 'Secretaría Alfa', 'codigo' => 'CODIGO-ALFA']);
         $b = Dependencia::factory()->create(['nombre' => 'Secretaría Beta', 'codigo' => 'CODIGO-BETA']);
-        BankRequest::factory()->create(['dependencia_id' => $a->id]);
-        BankRequest::factory()->create(['dependencia_id' => $b->id]);
+        BankRequest::factory()->create(['dependencia_id' => $a->id, 'status' => BankRequestStatus::EnFirma]);
+        BankRequest::factory()->create(['dependencia_id' => $b->id, 'status' => BankRequestStatus::EnFirma]);
         Livewire::actingAs($manager)->test(ListBankRequests::class)
             ->set('tableSearch', $search)->assertSee('Secretaría Alfa')->assertDontSee('Secretaría Beta');
     }
@@ -99,11 +101,11 @@ class BankRequestSearchTest extends TestCase
             ->assertActionVisible('actualizar')
             ->assertSee('0 solicitudes')
             ->set('tableSearch', 'Persona nueva');
-        BankRequest::factory()->create(['dependencia_id' => $dep->id, 'official_name' => 'Persona nueva']);
+        BankRequest::factory()->create(['dependencia_id' => $dep->id, 'official_name' => 'Persona nueva', 'status' => BankRequestStatus::EnFirma]);
         $page->callAction('actualizar')->assertHasNoActionErrors()
             ->assertSet('tableSearch', 'Persona nueva')
             ->assertSee('Dependencia actualizada')->assertSee('1 solicitud');
-        BankRequest::factory()->create(['dependencia_id' => $dep->id, 'official_name' => 'Persona nueva']);
+        BankRequest::factory()->create(['dependencia_id' => $dep->id, 'official_name' => 'Persona nueva', 'status' => BankRequestStatus::EnFirma]);
         $page->call('refrescarSolicitudes')->assertSet('tableSearch', 'Persona nueva')->assertSee('2 solicitudes');
         $this->get('/gestion/solicitudes-banco')->assertOk()
             ->assertSee('wire:poll.15s=', false)

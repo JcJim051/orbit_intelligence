@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\BankRequestStatus;
 use App\Models\BankRequest;
 use App\Models\User;
 
@@ -18,6 +19,10 @@ class BankRequestPolicy
             return false;
         }
 
+        if ($user->isInvestmentManager()) {
+            return in_array($bankRequest->status, BankRequestStatus::estadosVisiblesParaGerencia(), true);
+        }
+
         if ($user->veTodosLosBancos()) {
             return true;
         }
@@ -28,7 +33,7 @@ class BankRequestPolicy
 
     public function delete(User $user, BankRequest $bankRequest): bool
     {
-        return $user->active && ($user->isAdmin() || $user->isInvestmentManager());
+        return $user->active && ($user->isAdmin() || ($user->isInvestmentManager() && $this->view($user, $bankRequest)));
     }
 
     public function deleteAny(User $user): bool

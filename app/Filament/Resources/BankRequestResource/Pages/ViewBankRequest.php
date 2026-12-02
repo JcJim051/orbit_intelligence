@@ -85,30 +85,29 @@ class ViewBankRequest extends ViewRecord
 
     public function cargarFirmadoAction(): Action
     {
-        return Action::make('cargarFirmado')->label('Cargar certificado firmado')
-            ->modalDescription('Adjunte el PDF después de revisarlo y firmarlo.')
-            ->authorize(fn (): bool => $this->puedeAvanzar('gestionarFirma', BankRequestStatus::EnFirma))
-            ->schema([FileUpload::make('archivo')->label('Certificado firmado en PDF')->required()->storeFiles(false)->maxSize(10240)
-                ->acceptedFileTypes(['application/pdf'])])
+        $action = Action::make('cargarFirmado')->label('Cargar certificado firmado')
+            ->authorize(fn (): bool => $this->puedeAvanzar('gestionarFirma', BankRequestStatus::EnFirma)
+                || $this->puedeAvanzar('gestionarFirma', BankRequestStatus::Firmado))
             ->action(function (array $data): void {
                 $archivo = $data['archivo'] ?? null;
-                abort_unless($archivo instanceof UploadedFile, 422);
-                app(RadicacionBanco::class)->cargarFirmado($this->getRecord(), $this->actor(), $archivo);
-                $this->actualizarExpediente('Certificado firmado guardado');
+                if ($this->getRecord()->status === BankRequestStatus::Firmado) {
+                    $archivo = null;
+                } else {
+                    abort_unless($archivo instanceof UploadedFile, 422);
+                }
+                app(RadicacionBanco::class)->enviarCertificadoFirmado($this->getRecord(), $this->actor(), $archivo);
+                $this->actualizarExpediente('Certificado radicado y disponible para descarga');
             });
-    }
 
-    public function radicarAction(): Action
-    {
-        return Action::make('radicar')->label('Radicar')
-            ->modalDescription('El certificado firmado quedará disponible en la consulta pública con el mismo número de seguimiento.')
-            ->modalSubmitActionLabel('Radicar')
-            ->authorize(fn (): bool => $this->puedeAvanzar('gestionarFirma', BankRequestStatus::Firmado))
-            ->requiresConfirmation()
-            ->action(function (): void {
-                app(RadicacionBanco::class)->radicarCertificado($this->getRecord(), $this->actor());
-                $this->actualizarExpediente('Certificado radicado');
-            });
+        if ($this->getRecord()->status === BankRequestStatus::Firmado) {
+            return $action->label('Enviar certificado guardado');
+        }
+
+        return $action
+            ->modalDescription('Al enviar el PDF firmado, se radicará y quedará disponible para la secretaría con el mismo número de seguimiento.')
+            ->modalSubmitActionLabel('Enviar')
+            ->schema([FileUpload::make('archivo')->label('Certificado firmado en PDF')->required()->storeFiles(false)->maxSize(10240)
+                ->acceptedFileTypes(['application/pdf'])]);
     }
 
     private function puedeDecidir(): bool
