@@ -95,6 +95,7 @@ class ImportadorPasiva
         $resolver = new ResolverDependenciaPasiva;
         $fuentes = FuenteFinanciacion::query()->pluck('id', 'codigo')->mapWithKeys(fn (int $id, string $codigo): array => [mb_strtoupper($codigo) => $id]);
         $proyectos = [];
+        $dependenciasProyecto = [];
         $proyectoActual = null;
         $lineas = [];
         $ahora = now();
@@ -140,6 +141,14 @@ class ImportadorPasiva
                     $motivos[] = 'sin_bpin';
                 } else {
                     $proyectoId = $proyectos[$bpin] ??= $this->proyecto($bpin, $proyectoActual['nombre'] ?? $concepto);
+                }
+
+                if ($dependenciaId === null && $proyectoId !== null) {
+                    if (! array_key_exists($proyectoId, $dependenciasProyecto)) {
+                        $dependenciasProyecto[$proyectoId] = $this->dependenciaDelProyecto($proyectoId);
+                    }
+
+                    $dependenciaId = $dependenciasProyecto[$proyectoId];
                 }
 
                 if ($dependenciaId === null) {
@@ -219,5 +228,26 @@ class ImportadorPasiva
         $proyecto = Proyecto::sinFiltroSectorial()->withTrashed()->firstOrCreate(['bpin' => $bpin], ['nombre' => $nombre, 'activo' => true]);
 
         return $proyecto->id;
+    }
+
+    private function dependenciaDelProyecto(int $proyectoId): ?int
+    {
+        $proyecto = Proyecto::sinFiltroSectorial()->find($proyectoId);
+
+        if ($proyecto === null) {
+            return null;
+        }
+
+        $principales = $proyecto->dependencias()
+            ->wherePivot('es_responsable_principal', true)
+            ->pluck('dependencias.id');
+
+        if ($principales->count() === 1) {
+            return (int) $principales->first();
+        }
+
+        $dependencias = $proyecto->dependencias()->pluck('dependencias.id');
+
+        return $dependencias->count() === 1 ? (int) $dependencias->first() : null;
     }
 }

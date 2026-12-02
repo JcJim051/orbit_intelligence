@@ -233,6 +233,28 @@ class ReporteSectorialTest extends TestCase
         $this->assertSame(['208000000.00', '308000000.00'], $techo->historial()->pluck('valor_nuevo')->all());
     }
 
+    public function test_la_pasiva_usa_la_dependencia_principal_ya_asociada_al_proyecto_como_respaldo(): void
+    {
+        $proyecto = Proyecto::factory()->create(['bpin' => '2023005500070']);
+        $proyecto->dependencias()->syncWithoutDetaching([
+            $this->planeacion->id => ['es_responsable_principal' => true, 'origen' => 'manual'],
+        ]);
+        $septiembre = Seguimiento::factory()->create(['vigencia' => 2026, 'mes' => 9, 'created_by' => $this->gerencia->id]);
+
+        $this->actingAs($this->admin)
+            ->post(route('intelligence.reporte-mensual.pasivas.store', $septiembre), ['archivo' => $this->archivoFixture()])
+            ->assertSessionHasNoErrors();
+
+        $linea = PasivaLinea::query()->withoutGlobalScopes()
+            ->where('seguimiento_id', $septiembre->id)
+            ->where('bpin', '2023005500070')
+            ->sole();
+
+        $this->assertSame($this->planeacion->id, $linea->dependencia_id);
+        $this->assertSame(EstadoRevisionPasiva::Asignada, $linea->estado_revision);
+        $this->assertNotNull($linea->techo_id);
+    }
+
     public function test_gerencia_puede_editar_el_mes_de_un_seguimiento_abierto(): void
     {
         $this->actingAs($this->gerencia)
