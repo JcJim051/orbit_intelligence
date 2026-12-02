@@ -4,6 +4,7 @@ namespace App\Services\Intelligence\ReporteSectorial;
 
 use App\Enums\EstadoReporteProyecto;
 use App\Enums\EstadoSeguimiento;
+use App\Enums\UnidadFocalizacion;
 use App\Exceptions\CorteCerradoException;
 use App\Models\Actividad;
 use App\Models\ActividadProgramacion;
@@ -478,10 +479,55 @@ class ServicioReporteSectorial
         ])->all();
     }
 
+    public function unidadFocalizacionPrevia(ReporteProyecto $reporte): ?UnidadFocalizacion
+    {
+        $anterior = $reporte->seguimiento->anterior();
+
+        if ($anterior === null) {
+            return null;
+        }
+
+        $unidad = ReporteProyecto::query()
+            ->where('seguimiento_id', $anterior->id)
+            ->where('proyecto_id', $reporte->proyecto_id)
+            ->where('dependencia_id', $reporte->dependencia_id)
+            ->value('unidad_focalizacion');
+
+        if ($unidad instanceof UnidadFocalizacion) {
+            return $unidad;
+        }
+
+        return $unidad ? UnidadFocalizacion::tryFrom((string) $unidad) : null;
+    }
+
+    /** @return array<string, int> */
+    public function poblacionDistribucionPrevia(ReporteProyecto $reporte): array
+    {
+        $anterior = $reporte->seguimiento->anterior();
+
+        if ($anterior === null) {
+            return [];
+        }
+
+        $reporteAnterior = ReporteProyecto::query()
+            ->where('seguimiento_id', $anterior->id)
+            ->where('proyecto_id', $reporte->proyecto_id)
+            ->where('dependencia_id', $reporte->dependencia_id)
+            ->first();
+
+        if ($reporteAnterior === null) {
+            return [];
+        }
+
+        return $reporteAnterior->distribuciones()->get()->mapWithKeys(fn (ReporteProyectoDistribucion $fila): array => [
+            ($fila->actividad_id ?? 'proyecto').'-'.$fila->municipio_id => (int) $fila->cantidad,
+        ])->all();
+    }
+
     /**
-     * @param  list<array{municipio_id: int, porcentaje: float|string, valor?: float|string|null, cantidad?: float|string|null}>  $filas
+     * @param  list<array{municipio_id: int, valor?: float|string|null, cantidad?: float|string|null, atendido?: bool|int|string|null}>  $filas
      */
-    public function guardarFocalizacion(ReporteProyecto $reporte, array $filas, ?string $justificacion): void
+    public function guardarFocalizacion(ReporteProyecto $reporte, array $filas, UnidadFocalizacion $unidad, ?string $justificacion): void
     {
         $this->asegurarEditable($reporte);
 
@@ -489,17 +535,31 @@ class ServicioReporteSectorial
             throw ValidationException::withMessages(['focalizacion' => 'Este corte no tiene regionalización habilitada para este proyecto.']);
         }
 
-        $filas = array_values(array_filter($filas, fn (array $fila): bool => (float) ($fila['porcentaje'] ?? 0) > 0));
-        $this->validarFocalizacion($reporte, $filas);
+        $filas = array_values(array_filter($filas, fn (array $fila): bool => $unidad === UnidadFocalizacion::Municipios
+            ? filter_var($fila['atendido'] ?? false, FILTER_VALIDATE_BOOL)
+            : (float) ($fila['cantidad'] ?? 0) > 0 || (float) ($fila['valor'] ?? 0) > 0));
+        if ($unidad === UnidadFocalizacion::Municipios) {
+            $filas = array_map(fn (array $fila): array => [...$fila, 'cantidad' => 1], $filas);
+        }
+        $totalCantidad = array_sum(array_map(fn (array $fila): float => (float) ($fila['cantidad'] ?? 0), $filas));
+        $filas = array_map(fn (array $fila): array => [
+            ...$fila,
+            'porcentaje' => $totalCantidad > 0 ? round(((float) ($fila['cantidad'] ?? 0) / $totalCantidad) * 100, 4) : 0,
+        ], $filas);
+        $this->validarFocalizacion($reporte, $filas, $unidad);
 
         $previa = $this->focalizacionPrevia($reporte);
+        $unidadPrevia = $this->unidadFocalizacionPrevia($reporte);
         $justificacion = trim((string) $justificacion);
 
-        if ($previa !== [] && $this->cambioFocalizacion($previa, $filas) && $justificacion === '') {
+        $cambioUnidad = $unidadPrevia !== null && $unidadPrevia !== $unidad;
+        $cambioDistribucion = $previa !== [] && $this->cambioFocalizacion($previa, $filas, $unidadPrevia !== null);
+
+        if (($cambioUnidad || $cambioDistribucion) && $justificacion === '') {
             throw ValidationException::withMessages(['justificacion_focalizacion' => 'La distribución por municipio cambió frente al corte anterior: escriba la justificación del cambio.']);
         }
 
-        DB::transaction(function () use ($reporte, $filas, $justificacion): void {
+        DB::transaction(function () use ($reporte, $filas, $unidad, $justificacion): void {
             $reporte->focalizaciones()->get()->each->delete();
 
             foreach ($filas as $fila) {
@@ -512,7 +572,10 @@ class ServicioReporteSectorial
                 ]);
             }
 
-            $reporte->update(['justificacion_focalizacion' => $justificacion !== '' ? $justificacion : null]);
+            $reporte->update([
+                'unidad_focalizacion' => $unidad,
+                'justificacion_focalizacion' => $justificacion !== '' ? $justificacion : null,
+            ]);
         });
     }
 
@@ -520,9 +583,9 @@ class ServicioReporteSectorial
      * Guarda el reparto financiero acumulado del corte entre los municipios configurados.
      * La suma por fuente (y por meta cuando aplica) debe coincidir con la ejecución del reporte.
      *
-     * @param  list<array{actividad_id?: int|string|null, fuente_financiacion_id: int|string, municipio_id: int|string, programado?: float|string|null, comprometido?: float|string|null, obligado?: float|string|null}>  $filas
+     * @param  list<array{actividad_id?: int|string|null, fuente_financiacion_id: int|string, municipio_id: int|string, programado?: float|string|null, comprometido?: float|string|null, cantidad?: int|string|null, obligado?: float|string|null}>  $filas
      */
-    public function guardarDistribucion(ReporteProyecto $reporte, array $filas): void
+    public function guardarDistribucion(ReporteProyecto $reporte, array $filas, UnidadFocalizacion $unidad, ?string $justificacion): void
     {
         $this->asegurarEditable($reporte);
 
@@ -541,6 +604,10 @@ class ServicioReporteSectorial
             $actividadId = isset($fila['actividad_id']) && $fila['actividad_id'] !== '' ? (int) $fila['actividad_id'] : null;
             $fuenteId = isset($fila['fuente_financiacion_id']) && $fila['fuente_financiacion_id'] !== '' ? (int) $fila['fuente_financiacion_id'] : null;
             $municipioId = (int) $fila['municipio_id'];
+            $comprometido = round((float) ($fila['comprometido'] ?? 0), 2);
+            $cantidad = $unidad === UnidadFocalizacion::Municipios
+                ? ($comprometido > 0 ? 1 : 0)
+                : (int) ($fila['cantidad'] ?? 0);
 
             if ($meta && ($actividadId === null || ! $actividades->has($actividadId))) {
                 $errores["distribucion.{$indice}.actividad_id"] = 'Seleccione una meta producto válida para esta distribución.';
@@ -550,6 +617,12 @@ class ServicioReporteSectorial
             }
             if ($permitidos !== [] && ! in_array($municipioId, $permitidos, true)) {
                 $errores["distribucion.{$indice}.municipio_id"] = 'El municipio no está configurado en el proyecto.';
+            }
+            if ($comprometido > 0 && $cantidad < 1) {
+                $errores["distribucion.{$indice}.cantidad"] = 'Registre la cantidad de '.$unidad->label().' atendidos con el recurso regionalizado.';
+            }
+            if ($comprometido <= 0 && $cantidad > 0) {
+                $errores["distribucion.{$indice}.cantidad"] = 'No puede reportar población atendida en un municipio sin recurso comprometido regionalizado.';
             }
             $clave = ($actividadId ?? 'proyecto').'-'.$municipioId;
             if (isset($normalizadas[$clave])) {
@@ -563,7 +636,8 @@ class ServicioReporteSectorial
                 'fuente_financiacion_id' => null,
                 'municipio_id' => $municipioId,
                 'programado' => round((float) ($fila['programado'] ?? 0), 2),
-                'comprometido' => round((float) ($fila['comprometido'] ?? 0), 2),
+                'comprometido' => $comprometido,
+                'cantidad' => $cantidad,
                 'obligado' => 0,
                 'pagado' => 0,
             ];
@@ -571,6 +645,33 @@ class ServicioReporteSectorial
 
         if ($errores !== []) {
             throw ValidationException::withMessages($errores);
+        }
+
+        $focalizacion = collect($normalizadas)
+            ->filter(fn (array $fila): bool => $fila['cantidad'] > 0)
+            ->groupBy('municipio_id')
+            ->map(fn ($filas, $municipioId): array => [
+                'municipio_id' => (int) $municipioId,
+                'cantidad' => (int) $filas->sum('cantidad'),
+            ])
+            ->values()
+            ->all();
+        $totalCantidad = array_sum(array_column($focalizacion, 'cantidad'));
+        $focalizacion = array_map(fn (array $fila): array => [
+            ...$fila,
+            'porcentaje' => $totalCantidad > 0 ? round(($fila['cantidad'] / $totalCantidad) * 100, 4) : 0,
+            'valor' => null,
+        ], $focalizacion);
+        $this->validarFocalizacion($reporte, $focalizacion, $unidad);
+
+        $previa = $this->focalizacionPrevia($reporte);
+        $unidadPrevia = $this->unidadFocalizacionPrevia($reporte);
+        $justificacion = trim((string) $justificacion);
+        $cambioUnidad = $unidadPrevia !== null && $unidadPrevia !== $unidad;
+        $cambioFocalizacion = $previa !== [] && $this->cambioFocalizacion($previa, $focalizacion, $unidadPrevia !== null);
+
+        if (($cambioUnidad || $cambioFocalizacion) && $justificacion === '') {
+            throw ValidationException::withMessages(['justificacion_focalizacion' => 'La población atendida cambió frente al corte anterior: escriba la justificación del cambio.']);
         }
 
         $esperadosFuente = $this->totalesFinancierosDelReporte($reporte, $meta);
@@ -615,11 +716,19 @@ class ServicioReporteSectorial
             throw ValidationException::withMessages($errores);
         }
 
-        DB::transaction(function () use ($reporte, $normalizadas): void {
+        DB::transaction(function () use ($reporte, $normalizadas, $focalizacion, $unidad, $justificacion): void {
             $reporte->distribuciones()->delete();
             foreach ($normalizadas as $fila) {
                 ReporteProyectoDistribucion::query()->create(['reporte_proyecto_id' => $reporte->id] + $fila);
             }
+            $reporte->focalizaciones()->delete();
+            foreach ($focalizacion as $fila) {
+                Focalizacion::query()->create(['reporte_proyecto_id' => $reporte->id] + $fila);
+            }
+            $reporte->update([
+                'unidad_focalizacion' => $unidad,
+                'justificacion_focalizacion' => $justificacion !== '' ? $justificacion : null,
+            ]);
         });
     }
 
@@ -672,7 +781,7 @@ class ServicioReporteSectorial
                         throw ValidationException::withMessages(['focalizacion' => 'Falta la focalización mensual por municipio (proyecto '.$reporte->proyecto->tipo_focalizacion->label().').']);
                     }
 
-                    $this->validarFocalizacion($reporte, $filas);
+                    $this->validarFocalizacion($reporte, $filas, $reporte->unidad_focalizacion);
                 } catch (ValidationException $error) {
                     $focalizacionPendiente = true;
                     array_push($mensajes, ...collect($error->errors())->flatten()->all());
@@ -1177,11 +1286,16 @@ class ServicioReporteSectorial
     }
 
     /**
-     * @param  list<array{municipio_id: int|string, porcentaje: float|string, valor?: float|string|null, cantidad?: float|string|null}>  $filas
+     * @param  list<array{municipio_id: int|string, porcentaje?: float|string, valor?: float|string|null, cantidad?: float|string|null}>  $filas
      */
-    private function validarFocalizacion(ReporteProyecto $reporte, array $filas): void
+    private function validarFocalizacion(ReporteProyecto $reporte, array $filas, UnidadFocalizacion|string|null $unidad = null): void
     {
-        $tolerancia = (float) config('reporte_sectorial.tolerancia_focalizacion_porcentaje', 0.01);
+        $unidad = is_string($unidad) ? UnidadFocalizacion::tryFrom($unidad) : $unidad;
+
+        if ($unidad === null) {
+            throw ValidationException::withMessages(['unidad_focalizacion' => 'Seleccione si la población atendida se reporta en personas, familias o municipios.']);
+        }
+
         $municipios = array_map(fn (array $fila): int => (int) $fila['municipio_id'], $filas);
 
         $permitidos = $reporte->proyecto->municipiosParaRegionalizacion()->pluck('id')->map(fn ($id): int => (int) $id)->all();
@@ -1194,10 +1308,21 @@ class ServicioReporteSectorial
             throw ValidationException::withMessages(['focalizacion' => 'Hay municipios repetidos en la focalización.']);
         }
 
-        $suma = array_sum(array_map(fn (array $fila): float => (float) $fila['porcentaje'], $filas));
+        if ($filas === []) {
+            throw ValidationException::withMessages(['focalizacion' => 'Seleccione al menos un municipio atendido y registre su población beneficiada.']);
+        }
 
-        if (abs($suma - 100) > $tolerancia) {
-            throw ValidationException::withMessages(['focalizacion' => sprintf('La focalización por municipio suma %s%%; debe sumar 100%%.', rtrim(rtrim(number_format($suma, 4, ',', '.'), '0'), ','))]);
+        foreach ($filas as $fila) {
+            $cantidad = $fila['cantidad'] ?? null;
+            $numero = is_numeric($cantidad) ? (float) $cantidad : 0.0;
+
+            if ($numero < 1 || floor($numero) !== $numero || ($unidad === UnidadFocalizacion::Municipios && $numero !== 1.0)) {
+                throw ValidationException::withMessages([
+                    'focalizacion' => $unidad === UnidadFocalizacion::Municipios
+                        ? 'Cada municipio regionalizado debe contabilizarse una sola vez.'
+                        : 'Diligencie una cantidad entera positiva de '.$unidad->label().' para cada municipio regionalizado.',
+                ]);
+            }
         }
 
         $conValor = array_filter($filas, fn (array $fila): bool => isset($fila['valor']) && $fila['valor'] !== '' && $fila['valor'] !== null);
@@ -1220,23 +1345,24 @@ class ServicioReporteSectorial
 
     /**
      * @param  array<int, array{porcentaje: float, valor: float|null, cantidad: float|null}>  $previa
-     * @param  list<array{municipio_id: int|string, porcentaje: float|string}>  $filas
+     * @param  list<array{municipio_id: int|string, porcentaje?: float|string, cantidad?: float|string|null}>  $filas
      */
-    private function cambioFocalizacion(array $previa, array $filas): bool
+    private function cambioFocalizacion(array $previa, array $filas, bool $compararCantidad = true): bool
     {
-        $tolerancia = (float) config('reporte_sectorial.tolerancia_focalizacion_porcentaje', 0.01);
         $nueva = [];
 
         foreach ($filas as $fila) {
-            $nueva[(int) $fila['municipio_id']] = (float) $fila['porcentaje'];
+            $nueva[(int) $fila['municipio_id']] = [
+                'cantidad' => (float) ($fila['cantidad'] ?? 0),
+            ];
         }
 
         if (array_diff_key($previa, $nueva) !== [] || array_diff_key($nueva, $previa) !== []) {
             return true;
         }
 
-        foreach ($nueva as $municipioId => $porcentaje) {
-            if (abs($porcentaje - $previa[$municipioId]['porcentaje']) > $tolerancia) {
+        foreach ($nueva as $municipioId => $datos) {
+            if ($compararCantidad && abs($datos['cantidad'] - (float) ($previa[$municipioId]['cantidad'] ?? 0)) > 0.0001) {
                 return true;
             }
         }

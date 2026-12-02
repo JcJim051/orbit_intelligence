@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Intelligence\ReporteSectorial;
 
+use App\Enums\UnidadFocalizacion;
 use App\Http\Controllers\Controller;
 use App\Models\Actividad;
 use App\Models\Dependencia;
@@ -64,6 +65,7 @@ class ReporteProyectoController extends Controller
         $distribuciones = $reporte->exists
             ? $reporte->distribuciones()->with(['fuente', 'municipio', 'actividad'])->get()
             : collect();
+        $poblacionDistribucionPrevia = $this->servicio->poblacionDistribucionPrevia($reporte);
         $regionalizaPorMeta = $proyecto->regionalizacion_modo === Proyecto::REGIONALIZACION_META
             || ($proyecto->regionalizacion_modo === null && $seguimiento->regionalizaPorMeta());
         $metasRegionalizadas = $proyecto->regionalizacion_modo === Proyecto::REGIONALIZACION_META
@@ -74,6 +76,7 @@ class ReporteProyectoController extends Controller
             : $actividades->filter(fn (Actividad $actividad): bool => $metasRegionalizadas->contains($actividad->meta_producto_id))->values();
         $requiereRegionalizacion = ($seguimiento->usaFocalizacion() || $seguimiento->usaDistribucionFinanciera()) && $proyecto->requiereFocalizacionMensual();
         $focalizacionPrevia = $requiereRegionalizacion ? $this->servicio->focalizacionPrevia($reporte) : [];
+        $unidadFocalizacionPrevia = $requiereRegionalizacion ? $this->servicio->unidadFocalizacionPrevia($reporte) : null;
         $proyectoTrazadores = ProyectoTrazador::query()->where('proyecto_id', $proyecto->id)->where('activo', true)
             ->with(['trazador', 'politicaPublica', 'categorias' => fn ($query) => $query->where('activo', true)->with('categoria')])
             ->orderBy('trazador_id')->get();
@@ -104,7 +107,9 @@ class ReporteProyectoController extends Controller
             'municipios' => $requiereRegionalizacion ? $proyecto->municipiosParaRegionalizacion() : collect(),
             'focalizacionActual' => $focalizacionActual,
             'focalizacionPrevia' => $focalizacionPrevia,
+            'unidadFocalizacionPrevia' => $unidadFocalizacionPrevia,
             'distribuciones' => $distribuciones,
+            'poblacionDistribucionPrevia' => $poblacionDistribucionPrevia,
             'proyectoTrazadores' => $proyectoTrazadores,
             'totalesTrazadores' => $totalesTrazadores,
             'fuentesTrazadores' => $fuentesTrazadores,
@@ -221,13 +226,18 @@ class ReporteProyectoController extends Controller
         $datos = $request->validate([
             'focalizacion' => ['required', 'array', 'min:1'],
             'focalizacion.*.municipio_id' => ['required', 'integer', 'exists:municipios,id'],
-            'focalizacion.*.porcentaje' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'focalizacion.*.valor' => ['nullable', 'numeric', 'min:0'],
-            'focalizacion.*.cantidad' => ['nullable', 'numeric', 'min:0'],
+            'focalizacion.*.cantidad' => ['nullable', 'integer', 'min:1'],
+            'focalizacion.*.atendido' => ['nullable', 'boolean'],
             'justificacion_focalizacion' => ['nullable', 'string', 'max:4000'],
         ]);
 
-        $this->servicio->guardarFocalizacion($reporte, array_values($datos['focalizacion']), $datos['justificacion_focalizacion'] ?? null);
+        $this->servicio->guardarFocalizacion(
+            $reporte,
+            array_values($datos['focalizacion']),
+            UnidadFocalizacion::Personas,
+            $datos['justificacion_focalizacion'] ?? null,
+        );
 
         return $this->volver($seguimiento, $proyecto, $reporte, 'Focalización guardada.');
     }
@@ -244,12 +254,20 @@ class ReporteProyectoController extends Controller
             'distribucion.*.municipio_id' => ['required', 'integer', 'exists:municipios,id'],
             'distribucion.*.programado' => ['nullable', 'numeric', 'min:0'],
             'distribucion.*.comprometido' => ['nullable', 'numeric', 'min:0'],
+            'distribucion.*.cantidad' => ['nullable', 'integer', 'min:1'],
+            'distribucion.*.atendido' => ['nullable', 'boolean'],
             'distribucion.*.obligado' => ['nullable', 'numeric', 'min:0'],
+            'justificacion_focalizacion' => ['nullable', 'string', 'max:4000'],
         ]);
 
-        $this->servicio->guardarDistribucion($reporte, array_values($datos['distribucion']));
+        $this->servicio->guardarDistribucion(
+            $reporte,
+            array_values($datos['distribucion']),
+            UnidadFocalizacion::Personas,
+            $datos['justificacion_focalizacion'] ?? null,
+        );
 
-        return $this->volver($seguimiento, $proyecto, $reporte, 'Distribución financiera guardada.');
+        return $this->volver($seguimiento, $proyecto, $reporte, 'Regionalización financiera y focalización guardadas.');
     }
 
     public function updateTrazadores(Request $request, Seguimiento $seguimiento, Proyecto $proyecto): RedirectResponse

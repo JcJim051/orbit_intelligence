@@ -786,7 +786,7 @@ class ReporteSectorialTest extends TestCase
         $this->post(route('intelligence.reporte-mensual.proyectos.avances.store', [$seguimiento, $proyecto, $actividad]), ['cantidad' => 5, 'fecha_ejecucion' => '2026-08-21'])->assertForbidden();
     }
 
-    public function test_la_focalizacion_multimunicipio_debe_sumar_100_y_justificar_cambios(): void
+    public function test_la_focalizacion_multimunicipio_registra_cantidades_enteras_y_justifica_cambios(): void
     {
         $agosto = $this->seguimientoConPasiva();
         $proyecto = $this->proyecto(self::BPIN_PLANEACION);
@@ -798,11 +798,16 @@ class ReporteSectorialTest extends TestCase
             ->post(route('intelligence.reporte-mensual.proyectos.enviar', [$agosto, $proyecto]))
             ->assertSessionHasErrors('envio');
 
-        $this->put($ruta($agosto), ['focalizacion' => [['municipio_id' => $villavicencio->id, 'porcentaje' => 60], ['municipio_id' => $acacias->id, 'porcentaje' => 30]]])
-            ->assertSessionHasErrors(['focalizacion' => 'La focalización por municipio suma 90%; debe sumar 100%.']);
+        $this->put($ruta($agosto), ['focalizacion' => [['municipio_id' => $villavicencio->id, 'valor' => 60, 'cantidad' => 120], ['municipio_id' => $acacias->id, 'valor' => 40]]])
+            ->assertSessionHasErrors('focalizacion');
 
-        $this->put($ruta($agosto), ['focalizacion' => [['municipio_id' => $villavicencio->id, 'porcentaje' => 60], ['municipio_id' => $acacias->id, 'porcentaje' => 40]]])
+        $this->put($ruta($agosto), ['focalizacion' => [['municipio_id' => $villavicencio->id, 'porcentaje' => 60, 'cantidad' => 120.5], ['municipio_id' => $acacias->id, 'porcentaje' => 40, 'cantidad' => 80]]])
+            ->assertSessionHasErrors('focalizacion.0.cantidad');
+
+        $this->put($ruta($agosto), ['focalizacion' => [['municipio_id' => $villavicencio->id, 'porcentaje' => 60, 'cantidad' => 120], ['municipio_id' => $acacias->id, 'porcentaje' => 40, 'cantidad' => 80]]])
             ->assertSessionHasNoErrors();
+        $this->assertSame('personas', ReporteProyecto::query()->sole()->unidad_focalizacion->value);
+        $this->assertSame(200.0, (float) ReporteProyecto::query()->sole()->focalizaciones()->sum('cantidad'));
         $this->post(route('intelligence.reporte-mensual.proyectos.enviar', [$agosto, $proyecto]))
             ->assertSessionHasErrors('envio');
 
@@ -815,18 +820,75 @@ class ReporteSectorialTest extends TestCase
                 'record' => $septiembre->getRouteKey().'-'.$proyecto->getRouteKey(),
             ]))
             ->assertOk()
-            ->assertSee('60 %');
+            ->assertSee('Personas');
 
-        $this->put($ruta($septiembre), ['focalizacion' => [['municipio_id' => $villavicencio->id, 'porcentaje' => 50], ['municipio_id' => $acacias->id, 'porcentaje' => 50]]])
+        $this->put($ruta($septiembre), ['focalizacion' => [['municipio_id' => $villavicencio->id, 'porcentaje' => 50, 'cantidad' => 60], ['municipio_id' => $acacias->id, 'porcentaje' => 50, 'cantidad' => 40]]])
             ->assertSessionHasErrors('justificacion_focalizacion');
 
-        $this->put($ruta($septiembre), ['focalizacion' => [['municipio_id' => $villavicencio->id, 'porcentaje' => 50], ['municipio_id' => $acacias->id, 'porcentaje' => 50]], 'justificacion_focalizacion' => 'Se amplió la cobertura en Acacías.'])
+        $this->put($ruta($septiembre), ['focalizacion' => [['municipio_id' => $villavicencio->id, 'porcentaje' => 50, 'cantidad' => 60], ['municipio_id' => $acacias->id, 'porcentaje' => 50, 'cantidad' => 40]], 'justificacion_focalizacion' => 'Se ajustó la cantidad de personas atendidas por municipio.'])
+            ->assertSessionHasNoErrors();
+        $reporteSeptiembre = ReporteProyecto::query()->where('seguimiento_id', $septiembre->id)->sole();
+        $this->assertSame('personas', $reporteSeptiembre->unidad_focalizacion->value);
+        $this->assertSame(100.0, (float) $reporteSeptiembre->focalizaciones()->sum('cantidad'));
+
+    }
+
+    public function test_la_poblacion_atendida_se_reporta_junto_al_comprometido_regionalizado(): void
+    {
+        $seguimiento = $this->seguimientoConPasiva();
+        $proyecto = $this->proyecto(self::BPIN_PLANEACION);
+        $proyecto->update([
+            'tipo_focalizacion' => TipoFocalizacion::Multimunicipio,
+            'regionalizacion_modo' => Proyecto::REGIONALIZACION_PROYECTO,
+        ]);
+        $villavicencio = Municipio::factory()->create(['codigo_dane' => '50001']);
+        $acacias = Municipio::factory()->create(['codigo_dane' => '50006']);
+        $proyecto->municipiosRegionalizacion()->attach([$villavicencio->id, $acacias->id]);
+        $actividad = Actividad::factory()->create([
+            'proyecto_id' => $proyecto->id,
+            'dependencia_id' => $this->planeacion->id,
+        ]);
+
+        $this->actingAs($this->sectorPlaneacion)->put(
+            route('intelligence.reporte-mensual.proyectos.ejecucion.update', [$seguimiento, $proyecto]),
+            ['ejecucion' => [[
+                'actividad_id' => $actividad->id,
+                'fuente_financiacion_id' => $this->propios->id,
+                'comprometido' => 274450000,
+                'obligado' => 165240000,
+                'pagado' => 0,
+            ]]],
+        )->assertSessionHasNoErrors();
+
+        $ruta = route('intelligence.reporte-mensual.proyectos.distribucion.update', [$seguimiento, $proyecto]);
+        $filas = [
+            ['municipio_id' => $villavicencio->id, 'comprometido' => 200000000, 'cantidad' => 120],
+            ['municipio_id' => $acacias->id, 'comprometido' => 74450000, 'cantidad' => 80],
+        ];
+
+        $this->put($ruta, ['distribucion' => [
+            $filas[0],
+            ['municipio_id' => $acacias->id, 'comprometido' => 74450000],
+        ]])->assertSessionHasErrors('distribucion.1.cantidad');
+
+        $this->put($ruta, ['distribucion' => $filas])
             ->assertSessionHasNoErrors();
 
-        $municipal = $this->proyecto(self::BPIN_PLANEACION);
-        $municipal->update(['tipo_focalizacion' => TipoFocalizacion::Municipal]);
-        $this->put($ruta($septiembre), ['focalizacion' => [['municipio_id' => $villavicencio->id, 'porcentaje' => 100]]])
-            ->assertSessionHasErrors('focalizacion');
+        $reporte = ReporteProyecto::query()->sole();
+        $this->assertSame('personas', $reporte->unidad_focalizacion->value);
+        $this->assertSame(200, (int) $reporte->distribuciones()->sum('cantidad'));
+        $this->assertSame(200.0, (float) $reporte->focalizaciones()->sum('cantidad'));
+
+        $this->get(Workspace::getUrl([
+            'workspace' => 'seguimiento-proyecto-reportar',
+            'record' => $seguimiento->getRouteKey().'-'.$proyecto->getRouteKey(),
+        ]))
+            ->assertOk()
+            ->assertSee('Regionalización y población atendida por municipio')
+            ->assertSee('Personas atendidas')
+            ->assertSee('200 personas')
+            ->assertDontSee('Seleccione una unidad')
+            ->assertDontSee('Debe sumar 100 %');
     }
 
     public function test_un_seguimiento_cerrado_queda_congelado(): void

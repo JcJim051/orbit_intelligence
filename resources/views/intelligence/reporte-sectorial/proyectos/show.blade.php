@@ -491,16 +491,18 @@
     @if($seguimiento->usaDistribucionFinanciera() && $proyecto->requiereFocalizacionMensual())
         @php($distribucionPorClave = $distribuciones->keyBy(fn ($fila) => ($fila->actividad_id ?? 'proyecto').'-'.$fila->municipio_id))
         <section class="panel space-y-3">
-            <div class="panel-head"><h2>Distribución del comprometido por municipio</h2><span>{{ $regionalizaPorMeta ? 'Distribuya las metas producto seleccionadas.' : 'Distribuya el total del proyecto.' }} Solo se solicita el comprometido acumulado al corte.</span></div>
+            <div class="panel-head"><h2>Regionalización y población atendida por municipio</h2><span>{{ $regionalizaPorMeta ? 'Distribuya las metas producto seleccionadas.' : 'Distribuya el total del proyecto.' }} Registre el comprometido y sus beneficiarios.</span></div>
             @unless($regionalizaPorMeta)
-            <div class="grid gap-2 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs sm:grid-cols-3">
+            <div class="grid gap-2 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs sm:grid-cols-4">
                 <div><span class="block uppercase tracking-wide text-slate-500">Techo comprometido de la pasiva</span><strong class="text-sm text-slate-900">{{ $pesos($totalTechoPorRubro['comprometido'] ?? 0) }}</strong></div>
                 <div><span class="block uppercase tracking-wide text-slate-500">Comprometido reportado</span><strong class="text-sm text-slate-900">{{ $pesos($totalComprometido) }}</strong></div>
                 <div><span class="block uppercase tracking-wide text-slate-500">Pendiente por distribuir</span><strong id="distribucion-restante" data-total-comprometido="{{ $totalComprometido }}" class="text-sm {{ abs((float) ($totalComprometido ?? 0) - (float) ($distribuciones->sum('comprometido') ?? 0)) > 0.01 ? 'text-amber-700' : 'text-emerald-700' }}">{{ $pesos((float) $totalComprometido - (float) $distribuciones->sum('comprometido')) }}</strong></div>
+                <div><span class="block uppercase tracking-wide text-slate-500">Total atendido</span><strong class="text-sm text-slate-900" data-distribucion-total-atendido>{{ number_format((int) $distribuciones->sum('cantidad'), 0, ',', '.') }} personas</strong></div>
             </div>
             @endunless
-            <form method="post" action="{{ route('intelligence.reporte-mensual.proyectos.distribucion.update', $rutaBase) }}" class="space-y-3">
+            <form method="post" action="{{ route('intelligence.reporte-mensual.proyectos.distribucion.update', $rutaBase) }}" class="space-y-3" data-distribucion-form>
                 @csrf @method('PUT')
+                <input type="hidden" name="unidad_focalizacion" value="personas" data-distribucion-unidad>
                 @php($indiceDistribucion = 0)
                 <details class="rounded-xl border border-slate-200 bg-white" data-distribucion-details>
                     <summary class="cursor-pointer px-3 py-2 text-sm font-semibold text-slate-700">Abrir municipios para distribuir el comprometido</summary>
@@ -510,31 +512,36 @@
                                 <h3 class="text-xs font-semibold text-slate-600">{{ $actividadDistribucion->etiqueta() }}</h3>
                                 @php($techoComprometidoMeta = (float) $techos->sum(fn ($techo) => (float) ($ejecuciones->get($actividadDistribucion->id.'-'.$techo->fuente_financiacion_id)?->comprometido ?? 0)))
                                 @php($distribuidoMeta = (float) $distribuciones->where('actividad_id', $actividadDistribucion->id)->sum('comprometido'))
-                                <div class="grid gap-2 rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs sm:grid-cols-3" data-distribucion-meta="{{ $actividadDistribucion->id }}">
+                                <div class="grid gap-2 rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs sm:grid-cols-4" data-distribucion-meta="{{ $actividadDistribucion->id }}">
                                     <div><span class="block uppercase tracking-wide text-slate-500">Techo comprometido de la meta</span><strong class="text-sm text-slate-900">{{ $pesos($techoComprometidoMeta) }}</strong></div>
                                     <div><span class="block uppercase tracking-wide text-slate-500">Comprometido reportado</span><strong class="text-sm text-slate-900">{{ $pesos($techoComprometidoMeta) }}</strong></div>
                                     <div><span class="block uppercase tracking-wide text-slate-500">Pendiente por distribuir</span><strong data-distribucion-meta-pendiente data-total-comprometido="{{ $techoComprometidoMeta }}" class="text-sm {{ abs($techoComprometidoMeta - $distribuidoMeta) > 0.01 ? 'text-amber-700' : 'text-emerald-700' }}">{{ $pesos($techoComprometidoMeta - $distribuidoMeta) }}</strong></div>
+                                    <div><span class="block uppercase tracking-wide text-slate-500">Total atendido</span><strong class="text-sm text-slate-900" data-distribucion-meta-total="{{ $actividadDistribucion->id }}">{{ number_format((int) $distribuciones->where('actividad_id', $actividadDistribucion->id)->sum('cantidad'), 0, ',', '.') }} personas</strong></div>
                                 </div>
                             @endif
                             <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                                 @foreach($municipios as $municipio)
                                     @php($claveDistribucion = ($actividadDistribucion?->id ?? 'proyecto').'-'.$municipio->id)
                                     @php($actualDistribucion = $distribucionPorClave->get($claveDistribucion))
-                                    <label class="rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-xs">
+                                    <div class="rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-xs">
                                         <span class="mb-1 block truncate font-medium text-slate-700" title="{{ $municipio->nombre }}">{{ $municipio->nombre }}</span>
                                         <input type="hidden" name="distribucion[{{ $indiceDistribucion }}][actividad_id]" value="{{ $actividadDistribucion?->id }}">
                                         <input type="hidden" name="distribucion[{{ $indiceDistribucion }}][municipio_id]" value="{{ $municipio->id }}">
                                         @php($valorComprometido = $actualDistribucion ? (float) $actualDistribucion->comprometido : 0)
-                                        <input data-distribucion-comprometido data-distribucion-actividad="{{ $actividadDistribucion?->id ?? 'proyecto' }}" data-currency-visible class="w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-right" type="text" inputmode="decimal" value="{{ $valorComprometido }}" @disabled(! $puedeEditar)>
-                                        <input data-currency-hidden type="hidden" name="distribucion[{{ $indiceDistribucion }}][comprometido]" value="{{ $valorComprometido }}" @disabled(! $puedeEditar)>
-                                    </label>
+                                        <label class="block"><span class="mb-1 block text-[9px] uppercase tracking-wide text-slate-500">Comprometido</span><input data-distribucion-comprometido data-distribucion-actividad="{{ $actividadDistribucion?->id ?? 'proyecto' }}" data-currency-visible class="w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-right" type="text" inputmode="decimal" value="{{ $valorComprometido }}" @disabled(! $puedeEditar)><input data-currency-hidden type="hidden" name="distribucion[{{ $indiceDistribucion }}][comprometido]" value="{{ $valorComprometido }}" @disabled(! $puedeEditar)></label>
+                                        <label class="mt-2 block" data-distribucion-cantidad-wrap><span class="mb-1 block text-[9px] uppercase tracking-wide text-slate-500" data-distribucion-cantidad-label>Población atendida</span><input class="w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-right" type="number" step="1" min="1" name="distribucion[{{ $indiceDistribucion }}][cantidad]" value="{{ $actualDistribucion && $actualDistribucion->cantidad > 0 ? $actualDistribucion->cantidad : ($poblacionDistribucionPrevia[$claveDistribucion] ?? '') }}" data-distribucion-cantidad @disabled(! $puedeEditar)></label>
+                                        <p class="mt-2 hidden rounded bg-emerald-50 px-2 py-1 text-center font-semibold text-emerald-700" data-distribucion-municipio-auto>Se cuenta automáticamente si tiene recurso.</p>
+                                    </div>
                                     @php($indiceDistribucion++)
                                 @endforeach
                             </div>
                         @endforeach
                     </div>
                 </details>
-                @if($puedeEditar)<button class="btn-primary">Guardar distribución financiera</button>@endif
+                <div class="grid gap-3 md:grid-cols-[1fr_auto] md:items-end">
+                    <label class="field"><span>Justificación del cambio frente al corte anterior</span><textarea name="justificacion_focalizacion" rows="2" @disabled(! $puedeEditar)>{{ old('justificacion_focalizacion', $reporte->justificacion_focalizacion) }}</textarea></label>
+                    @if($puedeEditar)<button class="btn-primary">Guardar regionalización</button>@endif
+                </div>
             </form>
         </section>
     @endif
@@ -637,46 +644,6 @@
         </details>
     @endif
 
-    @if($seguimiento->usaFocalizacion() && $proyecto->requiereFocalizacionMensual())
-        <section class="panel space-y-4">
-            <div class="panel-head"><h2>Regionalización física por municipio</h2><span>Debe sumar 100 %. Se precarga el corte anterior; si cambia, justifique.</span></div>
-            <form method="post" action="{{ route('intelligence.reporte-mensual.proyectos.focalizacion.update', $rutaBase) }}" class="space-y-3">
-                @csrf
-                @method('PUT')
-                <div class="max-h-[60vh] overflow-y-auto">
-                    <table data-siid-datatable class="min-w-full text-sm">
-                        <thead class="sticky top-0 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                            <tr><th class="px-3 py-2">Municipio</th><th class="px-3 py-2">% </th><th class="px-3 py-2">Valor</th><th class="px-3 py-2">Cantidad</th><th class="px-3 py-2">Corte anterior</th></tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100">
-                            @foreach($municipios as $indice => $municipio)
-                                @php($actual = $focalizacionActual->get($municipio->id))
-                                @php($previa = $focalizacionPrevia[$municipio->id] ?? null)
-                                <tr>
-                                    <td class="px-3 py-2">{{ $municipio->codigo_dane }} — {{ $municipio->nombre }}<input type="hidden" name="focalizacion[{{ $indice }}][municipio_id]" value="{{ $municipio->id }}"></td>
-                                    <td class="px-3 py-2"><input class="w-24 rounded-lg border border-slate-300 px-2 py-1 text-right" type="number" step="0.0001" min="0" max="100" name="focalizacion[{{ $indice }}][porcentaje]" value="{{ $actual ? (float) $actual->porcentaje : ($previa['porcentaje'] ?? '') }}" @disabled(! $puedeEditar)></td>
-                                    <td class="px-3 py-2"><input class="w-36 rounded-lg border border-slate-300 px-2 py-1 text-right" type="number" step="0.01" min="0" name="focalizacion[{{ $indice }}][valor]" value="{{ $actual?->valor !== null ? (float) $actual->valor : '' }}" @disabled(! $puedeEditar)></td>
-                                    <td class="px-3 py-2"><input class="w-28 rounded-lg border border-slate-300 px-2 py-1 text-right" type="number" step="0.0001" min="0" name="focalizacion[{{ $indice }}][cantidad]" value="{{ $actual?->cantidad !== null ? (float) $actual->cantidad : '' }}" @disabled(! $puedeEditar)></td>
-                                    <td class="px-3 py-2 text-slate-500">{{ $previa ? $previa['porcentaje'].' %' : '—' }}</td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                        <tfoot class="border-t border-slate-200 bg-slate-50 text-sm font-bold text-slate-900">
-                            <tr>
-                                <td class="px-3 py-3">Total regionalizado</td>
-                                <td class="px-3 py-3 text-right">{{ number_format((float) $focalizacionActual->sum('porcentaje'), 4, ',', '.') }} %</td>
-                                <td class="px-3 py-3 text-right">{{ $pesos((float) $focalizacionActual->sum('valor')) }}</td>
-                                <td class="px-3 py-3 text-right">{{ rtrim(rtrim(number_format((float) $focalizacionActual->sum('cantidad'), 4, ',', '.'), '0'), ',') }}</td>
-                                <td class="px-3 py-3"></td>
-                            </tr>
-                        </tfoot>
-                    </table>
-                </div>
-                <label class="field"><span>Justificación del cambio frente al corte anterior</span><textarea name="justificacion_focalizacion" rows="2" @disabled(! $puedeEditar)>{{ $reporte->justificacion_focalizacion }}</textarea></label>
-                @if($puedeEditar)<button class="btn-primary">Guardar regionalización</button>@endif
-            </form>
-        </section>
-    @endif
 </div>
 
 <script>
@@ -769,6 +736,39 @@
     });
 
     const restante = document.getElementById('distribucion-restante');
+    const formularioDistribucion = document.querySelector('[data-distribucion-form]');
+    const unidadDistribucion = formularioDistribucion?.querySelector('[data-distribucion-unidad]');
+    const totalAtendidoDistribucion = document.querySelector('[data-distribucion-total-atendido]');
+    const actualizarTotalAtendido = () => {
+        if (!formularioDistribucion || !unidadDistribucion) return;
+        let total = 0;
+        const totalesPorMeta = new Map();
+        formularioDistribucion.querySelectorAll('[data-distribucion-cantidad]').forEach((input) => {
+            const tarjeta = input.closest('.rounded-lg');
+            const visible = tarjeta?.querySelector('[data-distribucion-comprometido]');
+            const cantidad = Number(input.value || 0);
+            const actividad = visible?.dataset.distribucionActividad || 'proyecto';
+            total += cantidad;
+            totalesPorMeta.set(actividad, (totalesPorMeta.get(actividad) || 0) + cantidad);
+        });
+        const formatearTotal = (valor) => `${new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 }).format(valor)} personas`;
+        if (totalAtendidoDistribucion) totalAtendidoDistribucion.textContent = formatearTotal(total);
+        formularioDistribucion.querySelectorAll('[data-distribucion-meta-total]').forEach((elemento) => {
+            elemento.textContent = formatearTotal(totalesPorMeta.get(elemento.dataset.distribucionMetaTotal) || 0);
+        });
+    };
+    const actualizarUnidadDistribucion = () => {
+        if (!formularioDistribucion || !unidadDistribucion) return;
+        const esMunicipios = unidadDistribucion.value === 'municipios';
+        const etiqueta = unidadDistribucion.value === 'familias' ? 'Familias atendidas' : 'Personas atendidas';
+        formularioDistribucion.querySelectorAll('[data-distribucion-cantidad-wrap]').forEach((elemento) => elemento.classList.toggle('hidden', esMunicipios));
+        formularioDistribucion.querySelectorAll('[data-distribucion-municipio-auto]').forEach((elemento) => elemento.classList.toggle('hidden', !esMunicipios));
+        formularioDistribucion.querySelectorAll('[data-distribucion-cantidad-label]').forEach((elemento) => { elemento.textContent = etiqueta; });
+        actualizarTotalAtendido();
+    };
+    unidadDistribucion?.addEventListener('change', actualizarUnidadDistribucion);
+    formularioDistribucion?.querySelectorAll('[data-distribucion-cantidad]').forEach((elemento) => elemento.addEventListener('input', actualizarTotalAtendido));
+    actualizarUnidadDistribucion();
     const distribucionInputs = document.querySelectorAll('[data-distribucion-comprometido]');
     if (distribucionInputs.length) {
         const formatearMoneda = (valor) => new Intl.NumberFormat('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(valor || 0));
@@ -780,6 +780,7 @@
             input.addEventListener('input', () => {
                 oculto.value = numero(input.value).toFixed(2);
                 actualizarRestantes();
+                actualizarTotalAtendido();
             });
             input.addEventListener('blur', () => { input.value = formatearMoneda(oculto.value); });
         });

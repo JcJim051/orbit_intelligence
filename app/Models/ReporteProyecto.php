@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\EstadoReporteProyecto;
+use App\Enums\UnidadFocalizacion;
 use App\Models\Concerns\PerteneceADependencia;
 use App\Models\Concerns\SeCongelaAlCerrarSeguimiento;
 use Illuminate\Database\Eloquent\Builder;
@@ -26,6 +27,7 @@ class ReporteProyecto extends Model
         'dependencia_id',
         'estado',
         'justificacion_focalizacion',
+        'unidad_focalizacion',
         'trazadores_confirmados_at',
         'trazadores_confirmados_por',
         'justificacion_trazadores',
@@ -43,6 +45,7 @@ class ReporteProyecto extends Model
     {
         return [
             'estado' => EstadoReporteProyecto::class,
+            'unidad_focalizacion' => UnidadFocalizacion::class,
             'reportado_at' => 'datetime',
             'revisado_at' => 'datetime',
             'trazadores_confirmados_at' => 'datetime',
