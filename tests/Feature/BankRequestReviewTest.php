@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Enums\BankRequestFileKind;
 use App\Enums\BankRequestStatus;
 use App\Enums\UserRole;
 use App\Filament\Pages\Workspace;
 use App\Filament\Resources\BankRequestResource;
+use App\Filament\Resources\BankRequestResource\Pages\ListBankRequests;
 use App\Filament\Resources\BankRequestResource\Pages\ViewBankRequest;
 use App\Filament\Resources\CodigoRadicacionResource\Pages\ListCodigosRadicacion;
 use App\Mail\Bancos\EstadoActualizado;
@@ -19,6 +21,7 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
@@ -49,7 +52,9 @@ class BankRequestReviewTest extends TestCase
 
         $this->actingAs($revisor)->get('/gestion/solicitudes-banco')
             ->assertOk()
-            ->assertSee('BP-2026-BANDEJA')
+            ->assertSee($dependencia->nombre)
+            ->assertSee('1 solicitud')
+            ->assertDontSee('BP-2026-BANDEJA')
             ->assertDontSee('Módulos disponibles')
             ->assertDontSee('Abrir módulo')
             ->assertDontSee('Consultar actas');
@@ -63,8 +68,14 @@ class BankRequestReviewTest extends TestCase
         $oculta = $this->solicitud($ajena, 'BP-2026-AJENA');
 
         $this->actingAs($revisor)->get('/gestion/solicitudes-banco')->assertOk()
+            ->assertSee($propia->nombre)
+            ->assertDontSee($ajena->nombre);
+        $this->get('/gestion/solicitudes-banco?dependencia='.$propia->id)->assertOk()
             ->assertSee('BP-2026-PROPIA')
-            ->assertDontSee('BP-2026-AJENA');
+            ->assertDontSee('BP-2026-AJENA')
+            ->assertSee('Volver a dependencias');
+        $this->get('/gestion/solicitudes-banco?dependencia='.$ajena->id)->assertNotFound();
+        $this->get('/gestion/solicitudes-banco?dependencia=sin-dependencia')->assertNotFound();
         $this->actingAs($revisor)->get('/gestion/solicitudes-banco/'.$visible->id)->assertOk();
         $this->actingAs($revisor)->get('/gestion/solicitudes-banco/'.$oculta->id)->assertNotFound();
     }
@@ -72,19 +83,182 @@ class BankRequestReviewTest extends TestCase
     public function test_investment_manager_sees_unassigned_requests_and_a_member_cannot_open_the_inbox(): void
     {
         $dependencia = Dependencia::factory()->create();
-        $this->solicitud($dependencia, 'BP-2026-ASIGNADA');
+        $vacia = Dependencia::factory()->create();
+        $this->solicitud($dependencia, 'BP-2026-ASIGNADA')->update(['status' => BankRequestStatus::EnFirma]);
         $huerfana = BankRequest::factory()->create([
             'numero_seguimiento' => 'BP-2026-HUERFANA',
             'dependencia_id' => null,
+            'status' => BankRequestStatus::EnFirma,
         ]);
         $gerente = User::factory()->create(['role' => UserRole::InvestmentManager]);
         $miembro = User::factory()->create(['role' => UserRole::Member]);
 
         $this->actingAs($gerente)->get('/gestion/solicitudes-banco')->assertOk()
+            ->assertSee($dependencia->nombre)->assertSee($vacia->nombre)
+            ->assertSee('0 solicitudes')->assertSee('Sin dependencia activa')
+            ->assertSee('Enlaces de formulación')->assertSee('Enlaces de seguimiento');
+        $this->get('/gestion/solicitudes-banco?dependencia='.$dependencia->id)->assertOk()
             ->assertSee('BP-2026-ASIGNADA')
+            ->assertDontSee('BP-2026-HUERFANA');
+        $this->get('/gestion/solicitudes-banco?dependencia=sin-dependencia')->assertOk()
             ->assertSee('BP-2026-HUERFANA');
         $this->actingAs($gerente)->get('/gestion/solicitudes-banco/'.$huerfana->id)->assertOk();
         $this->actingAs($miembro)->get('/gestion/solicitudes-banco')->assertForbidden();
+    }
+
+    public function test_dependency_table_switches_columns_and_requests_by_procedure_tab(): void
+    {
+        $dependencia = Dependencia::factory()->create();
+        $gerente = User::factory()->create(['role' => UserRole::InvestmentManager]);
+        $certificados = collect(['process', 'cps_add', 'cps_new'])->mapWithKeys(
+            fn (string $tipo): array => [$tipo => BankRequest::factory()->create([
+                'dependencia_id' => $dependencia->id,
+                'procedure_type' => 'bank_certificate',
+                'status' => BankRequestStatus::EnFirma,
+                'contract_type' => $tipo,
+                'contract_reference' => '0012345678',
+                'subject' => '25000000',
+            ])],
+        );
+        $otro = BankRequest::factory()->create([
+            'dependencia_id' => $dependencia->id,
+            'procedure_type' => 'project_registration',
+            'status' => BankRequestStatus::EnFirma,
+            'subject' => '2026000000123',
+        ]);
+
+        $page = Livewire::actingAs($gerente)->withQueryParams(['dependencia' => (string) $dependencia->id])
+            ->test(ListBankRequests::class)
+            ->assertCanSeeTableRecords([...$certificados->values(), $otro]);
+
+        foreach ($certificados as $tipo => $certificado) {
+            $page->set('activeTab', $tipo)
+                ->assertCanSeeTableRecords([$certificado])
+                ->assertCanNotSeeTableRecords([...$certificados->except($tipo)->values(), $otro]);
+            $response = $this->actingAs($gerente)->get('/gestion/solicitudes-banco?'.http_build_query(['dependencia' => $dependencia->id, 'tab' => $tipo]))
+                ->assertOk()
+                ->assertSeeInOrder(['Dependencia', 'Tipo de solicitud', 'Valor', 'Nombre', 'Estado', 'Radicado', 'Número de seguimiento'])
+                ->assertSee('Abrir');
+            if ($tipo === 'process') {
+                $response->assertDontSee('0012345678');
+            } else {
+                $response->assertSee('Cédula')->assertSee('0012345678');
+            }
+        }
+
+        $page->set('activeTab', 'otros')
+            ->assertCanSeeTableRecords([$otro])
+            ->assertCanNotSeeTableRecords($certificados->values())
+            ->assertSee('BPIN')
+            ->assertDontSee('0012345678');
+    }
+
+    public function test_certificate_is_available_only_after_management_signs_and_files_it(): void
+    {
+        Mail::fake();
+        Storage::fake('local');
+        $dependencia = Dependencia::factory()->create();
+        $revisor = $this->revisor($dependencia);
+        $gerente = User::factory()->create(['role' => UserRole::InvestmentManager]);
+        $solicitud = $this->solicitud($dependencia, 'BP-2026-FIRMA');
+        foreach ([
+            [BankRequestFileKind::Formato, 1, 'formato-original.pdf'],
+            [BankRequestFileKind::Anexo, 1, 'anexo-original.pdf'],
+            [BankRequestFileKind::Formato, 2, 'formato-corregido.pdf'],
+        ] as [$kind, $version, $nombre]) {
+            $solicitud->files()->create([
+                'kind' => $kind,
+                'version' => $version,
+                'file_path' => 'bank-requests/'.$nombre,
+                'original_filename' => $nombre,
+                'file_mime_type' => 'application/pdf',
+                'file_size' => 10,
+            ]);
+        }
+        $download = route('banks.certificate.download', ['numero' => $solicitud->numero_seguimiento]);
+
+        $this->get($download)->assertNotFound();
+        $this->post(route('banks.status'), ['lookup' => $solicitud->numero_seguimiento]);
+        $this->get($download)->assertNotFound();
+
+        $listaDependencia = '/gestion/solicitudes-banco?dependencia='.$dependencia->id;
+        $detalle = '/gestion/solicitudes-banco/'.$solicitud->id;
+        $this->actingAs($gerente)->get($listaDependencia)->assertOk()->assertDontSee($solicitud->numero_seguimiento);
+        $this->get($detalle)->assertNotFound();
+
+        Livewire::actingAs($revisor)->test(ViewBankRequest::class, ['record' => $solicitud->id])
+            ->callAction('aceptar')->assertHasNoActionErrors();
+
+        $this->actingAs($gerente)->get($listaDependencia)->assertOk()->assertDontSee($solicitud->numero_seguimiento);
+        $this->get($detalle)->assertNotFound();
+
+        Livewire::actingAs($revisor)->test(ViewBankRequest::class, ['record' => $solicitud->id])
+            ->assertSee('formato-original.pdf')
+            ->assertSee('anexo-original.pdf')
+            ->assertSee('Dar visto bueno y enviar a firma')
+            ->callAction('enviarAFirma', data: [
+                'archivo' => UploadedFile::fake()->createWithContent('visto-bueno.pdf', "%PDF-1.4\nDocumento revisado\n%%EOF"),
+            ])->assertHasNoActionErrors();
+
+        $this->assertSame(BankRequestStatus::EnFirma, $solicitud->refresh()->status);
+        $borrador = $solicitud->archivoActual(BankRequestFileKind::VistoBueno);
+        Storage::disk('local')->assertExists($borrador->file_path);
+        $this->assertFalse(Gate::forUser($revisor)->allows('gestionarFirma', $solicitud));
+        $this->get('/gestion/solicitudes-banco?dependencia=firma')->assertNotFound();
+        $this->actingAs($gerente)->get('/gestion/solicitudes-banco?dependencia=firma')
+            ->assertOk()->assertSee($solicitud->numero_seguimiento);
+        $this->get($listaDependencia)->assertOk()->assertSee($solicitud->numero_seguimiento);
+
+        $this->get($download)->assertNotFound();
+        Livewire::actingAs($gerente)->test(ViewBankRequest::class, ['record' => $solicitud->id])
+            ->assertSee('visto-bueno.pdf')
+            ->assertSee('formato-corregido.pdf')
+            ->assertSee('Sin anexo')
+            ->assertDontSee('formato-original.pdf')
+            ->assertDontSee('anexo-original.pdf')
+            ->callAction('cargarFirmado', data: [
+                'archivo' => UploadedFile::fake()->createWithContent('certificado-firmado.pdf', "%PDF-1.4\nCertificado firmado\n%%EOF"),
+            ])->assertHasNoActionErrors()
+            ->assertDontSee("mountAction('radicar')", false);
+
+        $this->assertSame(BankRequestStatus::Radicado, $solicitud->refresh()->status);
+        $firmado = $solicitud->archivoActual(BankRequestFileKind::Firmado);
+        $this->assertSame($revisor->id, $solicitud->events()->where('to_status', BankRequestStatus::EnFirma)->sole()->user_id);
+        $this->assertSame($gerente->id, $solicitud->events()->where('to_status', BankRequestStatus::Radicado)->sole()->user_id);
+        $this->assertCount(1, Mail::sent(EstadoActualizado::class, fn (EstadoActualizado $mail): bool => $mail->solicitud->status === BankRequestStatus::Radicado));
+
+        $this->actingAs($revisor)->get(route('banks.files.download', $firmado))->assertDownload('certificado-firmado.pdf');
+        auth()->logout();
+        $this->flushSession();
+        $this->get($download)->assertNotFound();
+        $this->post(route('banks.status'), ['lookup' => $solicitud->numero_seguimiento]);
+        $this->get(route('banks.status.create'))->assertSee('Descargar certificado firmado')->assertDontSee('visto-bueno.pdf');
+        $this->get($download)->assertDownload('certificado-firmado.pdf');
+    }
+
+    public function test_management_can_send_a_previously_saved_signed_certificate_without_uploading_it_again(): void
+    {
+        Mail::fake();
+        Storage::fake('local');
+        $gerente = User::factory()->create(['role' => UserRole::InvestmentManager]);
+        $solicitud = BankRequest::factory()->create(['status' => BankRequestStatus::Firmado]);
+        $archivo = $solicitud->files()->create([
+            'kind' => BankRequestFileKind::Firmado,
+            'version' => 1,
+            'file_path' => 'bank-requests/firmado.pdf',
+            'original_filename' => 'firmado.pdf',
+            'file_mime_type' => 'application/pdf',
+            'file_size' => 10,
+        ]);
+        Storage::disk('local')->put($archivo->file_path, "%PDF-1.4\n%%EOF");
+
+        Livewire::actingAs($gerente)->test(ViewBankRequest::class, ['record' => $solicitud->id])
+            ->assertSee('Enviar certificado guardado')
+            ->callAction('cargarFirmado')->assertHasNoActionErrors();
+
+        $this->assertSame(BankRequestStatus::Radicado, $solicitud->refresh()->status);
+        $this->assertTrue($archivo->is($solicitud->files()->sole()));
+        Mail::assertSent(EstadoActualizado::class, 1);
     }
 
     public function test_reviewer_can_return_a_request_and_the_secretariat_is_notified(): void
@@ -193,7 +367,7 @@ class BankRequestReviewTest extends TestCase
             ->assertOk()
             ->assertSee('Vista previa')
             ->assertSee('Descargar')
-            ->assertSee('data-pdf-preview', false);
+            ->assertSee('data-pdf-preview="'.route('banks.files.download', ['archivo' => $archivo, 'inline' => 1], false).'"', false);
 
         Storage::disk('local')->put('bank-requests/formato.pdf', '<html></html>');
         $this->get(route('banks.files.download', ['archivo' => $archivo, 'inline' => 1]))->assertStatus(415);
@@ -260,6 +434,7 @@ class BankRequestReviewTest extends TestCase
         $user = User::factory()->create(['role' => UserRole::from($role)]);
         $user->dependencias()->attach($dependencia);
         $solicitud = $this->solicitud($dependencia, 'BP-2026-PERMISOS');
+        $solicitud->update(['status' => BankRequestStatus::EnFirma]);
 
         $this->assertSame($allowed, Gate::forUser($user)->allows('delete', $solicitud));
         $this->assertSame($allowed, Gate::forUser($user)->allows('deleteAny', BankRequest::class));
@@ -276,19 +451,18 @@ class BankRequestReviewTest extends TestCase
         $this->assertFalse(Gate::forUser($user)->allows('deleteAny', BankRequest::class));
     }
 
-    public function test_investment_manager_opens_only_banks_and_cannot_open_other_workspaces(): void
+    public function test_investment_manager_keeps_investment_access_and_bank_management(): void
     {
         $gerente = User::factory()->create(['role' => UserRole::InvestmentManager]);
-        $this->actingAs($gerente)->get('/gestion')->assertRedirect(BankRequestResource::getUrl());
+        $this->actingAs($gerente)->get('/gestion')->assertOk()->assertSee('Seguimiento a metas');
         $this->get('/gestion/solicitudes-banco')->assertOk()
-            ->assertSee('Dependencias y códigos')->assertDontSee('Estructura plan PDD')
-            ->assertDontSee('Seguimiento a metas')->assertDontSee('Consultar actas');
-        foreach (['reporte-mensual', 'pilares', 'actas', 'inversion'] as $workspace) {
-            $this->get(Workspace::getUrl(['workspace' => $workspace]))->assertForbidden();
-        }
-        $this->get('/gestion/metas')->assertForbidden();
-        $this->get('/gestion/inversion-publica')->assertForbidden();
-        $this->get('/gestion/actas')->assertForbidden();
+            ->assertSee('Dependencias y códigos')->assertSee('Enlaces de seguimiento')
+            ->assertSee('Estructura plan PDD')->assertSee('Seguimiento a metas');
+        $this->get(Workspace::getUrl(['workspace' => 'pilares']))->assertOk();
+        $this->get('/gestion/metas')->assertOk();
+        $this->get('/gestion/codigos-radicacion')->assertOk();
+        $this->get('/gestion/enlaces-banco')->assertOk();
+        $this->get('/gestion/usuarios')->assertForbidden();
     }
 
     #[TestWith(['investment_manager'])]
@@ -372,6 +546,7 @@ class BankRequestReviewTest extends TestCase
             ])->assertHasNoActionErrors();
         $dependencia = Dependencia::where('codigo', 'DEP-NUEVA')->sole();
         $solicitud = $this->solicitud($dependencia, 'BP-2026-HISTORICO');
+        $solicitud->update(['status' => BankRequestStatus::Radicado]);
         $page->callAction(TestAction::make('edit')->table($dependencia), data: [
             'codigo' => 'DEP-NUEVA', 'nombre' => 'Dependencia editada', 'sigla' => 'DE', 'tipo' => 'central', 'activo' => true,
         ])->assertHasNoActionErrors();
@@ -402,6 +577,40 @@ class BankRequestReviewTest extends TestCase
         $this->seed(DependenciaSeeder::class);
         $this->assertSoftDeleted($dependencia);
         $this->assertDatabaseCount('dependencias', 27);
+    }
+
+    #[TestWith(['admin'])]
+    #[TestWith(['investment_manager'])]
+    #[TestWith(['bank_reviewer'])]
+    public function test_refresh_loads_new_requests_and_keeps_dependency_access_scope(string $role): void
+    {
+        [$propia, $ajena] = $this->dependencias();
+        $user = User::factory()->create(['role' => UserRole::from($role)]);
+        $user->dependencias()->attach($propia);
+        $anterior = $this->solicitud($propia, 'BP-2026-ANTERIOR');
+        $anterior->update(['status' => BankRequestStatus::EnFirma]);
+        $page = Livewire::actingAs($user)->withQueryParams(['dependencia' => (string) $propia->id])
+            ->test(ListBankRequests::class)->assertCanSeeTableRecords([$anterior]);
+        $nueva = $this->solicitud($propia, 'BP-2026-NUEVA');
+        $nueva->update(['status' => BankRequestStatus::EnFirma]);
+        $otra = $this->solicitud($ajena, 'BP-2026-OTRA');
+        $page->callAction('actualizar')->assertHasNoActionErrors()->assertCanSeeTableRecords([$nueva]);
+        $page->assertCanNotSeeTableRecords([$otra]);
+    }
+
+    #[TestWith([null])]
+    #[TestWith(['/gestion/codigos-radicacion'])]
+    #[TestWith(['/gestion/enlaces-banco'])]
+    public function test_bank_tables_include_the_scoped_pagination_loading_overlay(?string $url): void
+    {
+        $manager = User::factory()->create(['role' => UserRole::InvestmentManager]);
+        $dependencia = Dependencia::factory()->create();
+        $this->actingAs($manager)->get($url ?? '/gestion/solicitudes-banco?dependencia='.$dependencia->id)->assertOk()
+            ->assertSee('data-bank-table-loading', false)
+            ->assertSee('data-bank-screen-loading', false)
+            ->assertSee('wire:loading.delay.flex', false)
+            ->assertSee('Cargando contenido…');
+        $this->get('/gestion')->assertOk()->assertDontSee('data-bank-table-loading', false);
     }
 
     private function revisor(Dependencia $dependencia): User

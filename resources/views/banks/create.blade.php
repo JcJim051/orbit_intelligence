@@ -16,7 +16,7 @@
                 <li><strong>Adjunte el formato</strong><span>PDF o Word, con un tamaño máximo de 10 MB. El anexo es opcional.</span></li>
                 <li><strong>Conserve su número</strong><span>Lo verá al enviar y también llegará al correo que escriba.</span></li>
             </ol>
-            <div class="bank-guidance-consult"><p>¿Ya envió una solicitud?</p><a href="{{ route('banks.status.create') }}">Consultar estado <span aria-hidden="true">→</span></a></div>
+            <div class="bank-guidance-consult"><p>¿Ya envió una solicitud?</p><a class="bank-secondary-action" href="{{ route('banks.status.create') }}">Consultar estado</a></div>
         </aside>
         <div>
             @if (session('bank_request_reference'))
@@ -47,45 +47,57 @@
                                     @error('codigo')<p class="field-error" id="codigo-error">{{ $message }}</p>@enderror
                                 </div>
                             </div>
-                            <div class="bank-submit-row"><span class="bank-submit-note">El código identifica la secretaría. No lo publique.</span><button type="submit" class="request-button">Continuar <span aria-hidden="true">→</span></button></div>
+                            <div class="bank-submit-row"><span class="bank-submit-note">El código identifica la secretaría. No lo publique.</span><button type="submit" class="request-button">Continuar</button></div>
                         </form>
                     @else
-                        <div class="bank-success" role="status">
-                            <p><strong>Dependencia:</strong> {{ $dependencia->nombre }}</p>
-                            <p><a href="{{ route('banks.create', ['cambiar' => 1]) }}">Cambiar código</a></p>
+                        <div class="bank-dependency" role="status">
+                            <div class="bank-dependency-info">
+                                <span class="bank-dependency-label">Dependencia identificada</span>
+                                <strong>{{ $dependencia->nombre }}</strong>
+                            </div>
+                            <a class="bank-secondary-action" href="{{ route('banks.create', ['cambiar' => 1]) }}">Cambiar código</a>
                         </div>
                         <form method="POST" action="{{ route('banks.store') }}" enctype="multipart/form-data" novalidate>
                             @csrf
                             <input type="hidden" name="codigo" value="{{ $codigo }}">
+                            @php
+                                $bpinProcedureTypes = config('bank_requests.bpin_procedure_types');
+                                $requiresBpin = in_array(old('procedure_type'), $bpinProcedureTypes, true);
+                                $isBankCertificate = old('procedure_type') === 'bank_certificate';
+                                $certificateOptions = config('bank_requests.certificate_options');
+                                $requiresCedula = $isBankCertificate && in_array(old('contract_type'), ['cps_new', 'cps_add'], true);
+                                $hasCertificateOption = $isBankCertificate && in_array(old('contract_type'), array_keys($certificateOptions), true);
+                            @endphp
                             <div class="bank-fields">
                                 <div class="field full">
                                     <label for="procedure_type">Tipo de trámite <span aria-hidden="true">*</span></label>
                                     <select id="procedure_type" name="procedure_type" required aria-describedby="procedure-type-help @error('procedure_type') procedure_type-error @enderror" @error('procedure_type') aria-invalid="true" @enderror>
                                         <option value="">Seleccione el tipo de trámite</option>
                                         @foreach ($procedureTypes as $code => $label)
-                                            <option value="{{ $code }}" @selected(old('procedure_type') === $code)>{{ $label }}</option>
+                                            <option value="{{ $code }}"@if(in_array($code, $bpinProcedureTypes, true)) data-requires-bpin @endif @selected(old('procedure_type') === $code)>{{ $label }}</option>
                                         @endforeach
                                     </select>
                                     <p id="procedure-type-help" class="bank-procedure-help">{{ $procedureTypes[old('procedure_type')] ?? 'Seleccione el servicio que necesita solicitar.' }}</p>
                                     @error('procedure_type')<p class="field-error" id="procedure_type-error">{{ $message }}</p>@enderror
                                 </div>
-                                <div class="field" data-contract-field @if (old('procedure_type') !== 'bank_certificate') hidden @endif>
-                                    <label for="contract_type">¿Corresponde a CPS u otro? <span aria-hidden="true">*</span></label>
-                                    <select id="contract_type" name="contract_type" @required(old('procedure_type') === 'bank_certificate') @disabled(old('procedure_type') !== 'bank_certificate') @error('contract_type') aria-invalid="true" aria-describedby="contract_type-error" @enderror>
+                                <div class="field" id="contract-type-field" @if (!$isBankCertificate) hidden @endif>
+                                    <label for="contract_type">Tipo de solicitud <span aria-hidden="true">*</span></label>
+                                    <select id="contract_type" name="contract_type" @required($isBankCertificate) @disabled(!$isBankCertificate) @error('contract_type') aria-invalid="true" aria-describedby="contract_type-error" @enderror>
                                         <option value="">Seleccione una opción</option>
-                                        <option value="cps" @selected(old('contract_type') === 'cps')>CPS</option>
-                                        <option value="other" @selected(old('contract_type') === 'other')>Otro</option>
+                                        @foreach ($certificateOptions as $code => $label)
+                                            <option value="{{ $code }}" @selected(old('contract_type') === $code)>{{ $label }}</option>
+                                        @endforeach
                                     </select>
                                     @error('contract_type')<p class="field-error" id="contract_type-error">{{ $message }}</p>@enderror
                                 </div>
-                                <div class="field" data-contract-field @if (old('procedure_type') !== 'bank_certificate') hidden @endif>
-                                    <label for="contract_reference">Referencia <span id="contract-reference-required" aria-hidden="true" @if (old('contract_type') !== 'cps') hidden @endif>*</span></label>
-                                    <input id="contract_reference" name="contract_reference" type="text" value="{{ old('contract_reference') }}" maxlength="150" @required(old('procedure_type') === 'bank_certificate' && old('contract_type') === 'cps') @disabled(old('procedure_type') !== 'bank_certificate') aria-describedby="contract-reference-help @error('contract_reference') contract_reference-error @enderror" @error('contract_reference') aria-invalid="true" @enderror>
+                                <div class="field" id="contract-reference-field" @if (!$requiresCedula) hidden @endif>
+                                    <label for="contract_reference">Cédula <span aria-hidden="true">*</span></label>
+                                    <input id="contract_reference" name="contract_reference" type="text" value="{{ old('contract_reference') }}" maxlength="150" inputmode="numeric" pattern="[0-9]+" @required($requiresCedula) @disabled(!$requiresCedula) @error('contract_reference') aria-describedby="contract_reference-error" aria-invalid="true" @enderror>
                                     @error('contract_reference')<p class="field-error" id="contract_reference-error">{{ $message }}</p>@enderror
                                 </div>
-                                <div class="field">
-                                    <label for="subject">Asunto <span aria-hidden="true">*</span></label>
-                                    <input id="subject" name="subject" type="text" value="{{ old('subject') }}" maxlength="200" required @error('subject') aria-invalid="true" aria-describedby="subject-error" @enderror>
+                                <div class="field" id="subject-field" @if ($isBankCertificate && !$hasCertificateOption) hidden @endif>
+                                    <label for="subject"><span id="subject-label">{{ $isBankCertificate ? 'Valor' : ($requiresBpin ? 'BPIN' : 'Asunto') }}</span> <span aria-hidden="true">*</span></label>
+                                    <input id="subject" name="subject" type="text" value="{{ old('subject') }}" maxlength="200" @if($requiresBpin || $isBankCertificate) inputmode="numeric" pattern="[0-9]+" @endif @required(!$isBankCertificate || $hasCertificateOption) @disabled($isBankCertificate && !$hasCertificateOption) @error('subject') aria-invalid="true" aria-describedby="subject-error" @enderror>
                                     @error('subject')<p class="field-error" id="subject-error">{{ $message }}</p>@enderror
                                 </div>
                                 <div class="field">
@@ -96,7 +108,6 @@
                                 <div class="field full">
                                     <label for="email">Correo electrónico <span aria-hidden="true">*</span></label>
                                     <input id="email" name="email" type="email" value="{{ old('email') }}" maxlength="254" autocomplete="email" required @error('email') aria-invalid="true" aria-describedby="email-error" @enderror>
-                                    <p id="email-help">Ahí enviaremos el número de seguimiento y cada cambio de estado.</p>
                                     @error('email')<p class="field-error" id="email-error">{{ $message }}</p>@enderror
                                 </div>
                                 <div class="field full">
@@ -122,7 +133,7 @@
                                     @error('annex_file')<p class="field-error" id="annex_file-error">{{ $message }}</p>@enderror
                                 </div>
                             </div>
-                            <div class="bank-submit-row"><span class="bank-submit-note">Revise la información antes de enviar.</span><button type="submit" class="request-button">Solicitar <span aria-hidden="true">→</span></button></div>
+                            <div class="bank-submit-row"><span class="bank-submit-note">Revise la información antes de enviar.</span><button type="submit" class="request-button">Solicitar</button></div>
                         </form>
                     @endunless
                 </div>

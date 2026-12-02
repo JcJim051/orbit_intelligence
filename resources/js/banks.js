@@ -107,30 +107,59 @@ document.querySelectorAll('[data-dismiss-error]').forEach((button) => {
 
 const procedureType = document.querySelector('#procedure_type');
 const procedureTypeHelp = document.querySelector('#procedure-type-help');
+const subject = document.querySelector('#subject');
+const subjectLabel = document.querySelector('#subject-label');
+const subjectField = document.querySelector('#subject-field');
+const contractType = document.querySelector('#contract_type');
+const contractTypeField = document.querySelector('#contract-type-field');
+const contractReference = document.querySelector('#contract_reference');
+const contractReferenceField = document.querySelector('#contract-reference-field');
+
+function selectedProcedureRequiresBpin() {
+    return procedureType?.selectedOptions[0]?.hasAttribute('data-requires-bpin') ?? false;
+}
+
+function updateProcedureFields() {
+    if (!procedureType) return;
+
+    const isBankCertificate = procedureType.value === 'bank_certificate';
+    const hasCertificateOption = isBankCertificate && contractType.value !== '';
+    const requiresBpin = selectedProcedureRequiresBpin();
+    contractTypeField.hidden = !isBankCertificate;
+    contractType.disabled = !isBankCertificate;
+    contractType.required = isBankCertificate;
+    const requiresCedula = isBankCertificate && ['cps_new', 'cps_add'].includes(contractType.value);
+    contractReferenceField.hidden = !requiresCedula;
+    contractReference.disabled = !requiresCedula;
+    contractReference.required = requiresCedula;
+    subjectField.hidden = isBankCertificate && !hasCertificateOption;
+    subject.disabled = subjectField.hidden;
+    subject.required = !subjectField.hidden;
+    subjectLabel.textContent = isBankCertificate ? 'Valor' : (requiresBpin ? 'BPIN' : 'Asunto');
+    if (requiresBpin || isBankCertificate) {
+        subject.setAttribute('inputmode', 'numeric');
+        subject.setAttribute('pattern', '[0-9]+');
+    } else {
+        subject.removeAttribute('inputmode');
+        subject.removeAttribute('pattern');
+    }
+}
+
+procedureType?.addEventListener('change', updateProcedureFields);
+contractType?.addEventListener('change', updateProcedureFields);
+procedureType?.form?.addEventListener('reset', () => { queueMicrotask(updateProcedureFields); });
+subject?.addEventListener('input', () => {
+    if (subject.inputMode === 'numeric') {
+        subject.value = subject.value.replace(/[^0-9]/g, '');
+    }
+});
+contractReference?.addEventListener('input', () => {
+    contractReference.value = contractReference.value.replace(/[^0-9]/g, '');
+});
+updateProcedureFields();
+
 procedureType?.addEventListener('change', () => {
     if (procedureTypeHelp) procedureTypeHelp.textContent = procedureType.value
         ? procedureType.selectedOptions[0].textContent.trim()
         : 'Seleccione el servicio que necesita solicitar.';
 });
-
-
-const contractType = document.querySelector('#contract_type');
-const contractReference = document.querySelector('#contract_reference');
-function updateContractFields() {
-    const applicable = procedureType?.value === 'bank_certificate';
-    document.querySelectorAll('[data-contract-field]').forEach((field) => { field.hidden = !applicable; });
-    if (contractType) {
-        contractType.disabled = !applicable;
-        contractType.required = applicable;
-    }
-    if (contractReference) {
-        contractReference.disabled = !applicable;
-        contractReference.required = applicable && contractType?.value === 'cps';
-    }
-    const requiredMark = document.querySelector('#contract-reference-required');
-    if (requiredMark) requiredMark.hidden = !contractReference?.required;
-}
-procedureType?.addEventListener('change', updateContractFields);
-contractType?.addEventListener('change', updateContractFields);
-contractType?.form?.addEventListener('reset', () => { queueMicrotask(updateContractFields); });
-updateContractFields();

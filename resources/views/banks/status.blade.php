@@ -70,6 +70,12 @@
                     <p><strong>Estado actual:</strong> {{ $result['status'] }}</p>
                 </div>
             </div>
+            @if ($result['certificado_disponible'])
+                <div class="bank-correction">
+                    <h3>Certificado firmado</h3>
+                    <a class="request-button" href="{{ route('banks.certificate.download', ['numero' => $result['reference']]) }}">Descargar certificado firmado</a>
+                </div>
+            @endif
             @if ($result['can_correct'])
                 <form class="bank-correction" method="POST" action="{{ route('banks.correct') }}" enctype="multipart/form-data">
                     @csrf

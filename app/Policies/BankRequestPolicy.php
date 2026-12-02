@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\BankRequestStatus;
 use App\Models\BankRequest;
 use App\Models\User;
 
@@ -9,13 +10,17 @@ class BankRequestPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->puedeRevisarBancos();
+        return $user->puedeConsultarBancos();
     }
 
     public function view(User $user, BankRequest $bankRequest): bool
     {
-        if (! $user->puedeRevisarBancos()) {
+        if (! $user->puedeConsultarBancos()) {
             return false;
+        }
+
+        if ($user->isInvestmentManager()) {
+            return in_array($bankRequest->status, BankRequestStatus::estadosVisiblesParaGerencia(), true);
         }
 
         if ($user->veTodosLosBancos()) {
@@ -28,7 +33,7 @@ class BankRequestPolicy
 
     public function delete(User $user, BankRequest $bankRequest): bool
     {
-        return $user->active && ($user->isAdmin() || $user->isInvestmentManager());
+        return $user->active && ($user->isAdmin() || ($user->isInvestmentManager() && $this->view($user, $bankRequest)));
     }
 
     public function deleteAny(User $user): bool
@@ -38,6 +43,16 @@ class BankRequestPolicy
 
     public function update(User $user, BankRequest $bankRequest): bool
     {
-        return $this->view($user, $bankRequest);
+        return $user->puedeRevisarBancos() && $this->view($user, $bankRequest);
+    }
+
+    public function enviarAFirma(User $user, BankRequest $bankRequest): bool
+    {
+        return $user->active && $user->isBankReviewer() && $this->update($user, $bankRequest);
+    }
+
+    public function gestionarFirma(User $user, BankRequest $bankRequest): bool
+    {
+        return $user->active && $user->isInvestmentManager() && $this->update($user, $bankRequest);
     }
 }

@@ -12,7 +12,9 @@ use App\Services\Bancos\RadicacionBanco;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 class PublicBankRequestController extends Controller
@@ -84,6 +86,10 @@ class PublicBankRequestController extends Controller
 
     public function lookup(Request $request): View
     {
+        if (! $request->session()->pull('bank_mostrar_resultado', false)) {
+            $request->session()->forget('bank_consulta_numero');
+        }
+
         $numero = $request->session()->get('bank_consulta_numero');
         $resultado = null;
 
@@ -148,8 +154,26 @@ class PublicBankRequestController extends Controller
         }
 
         $request->session()->put('bank_consulta_numero', $solicitud->numero_seguimiento);
+        $request->session()->flash('bank_mostrar_resultado', true);
 
         return to_route('banks.status.create')->withInput($request->only('lookup'));
+    }
+
+    public function descargarCertificado(Request $request, string $numero): StreamedResponse
+    {
+        abort_unless($request->session()->get('bank_consulta_numero') === $numero, 404);
+
+        $solicitud = BankRequest::query()
+            ->where('numero_seguimiento', $numero)
+            ->where('status', BankRequestStatus::Radicado)
+            ->firstOrFail();
+        $archivo = $solicitud->archivoActual(BankRequestFileKind::Firmado);
+        abort_unless($archivo && Storage::disk('local')->exists($archivo->file_path), 404);
+
+        return Storage::disk('local')->download($archivo->file_path, $archivo->original_filename, [
+            'Content-Type' => 'application/pdf',
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 
     public function correct(CorrectBankRequest $request): RedirectResponse
@@ -171,6 +195,7 @@ class PublicBankRequestController extends Controller
         );
 
         $request->session()->put('bank_consulta_numero', $solicitud->numero_seguimiento);
+        $request->session()->flash('bank_mostrar_resultado', true);
 
         return to_route('banks.status.create');
     }
@@ -200,6 +225,8 @@ class PublicBankRequestController extends Controller
             'file_size' => round(($formato->file_size ?? $solicitud->file_size) / 1024 / 1024, 2),
             'received_at' => $solicitud->created_at->timezone(config('app.timezone'))->format('d/m/Y, H:i'),
             'can_correct' => $solicitud->status === BankRequestStatus::Devuelto,
+            'certificado_disponible' => $solicitud->status === BankRequestStatus::Radicado
+                && $solicitud->files->contains('kind', BankRequestFileKind::Firmado),
             'observacion' => $solicitud->status === BankRequestStatus::Devuelto ? $observacion : null,
             'historial' => $solicitud->events->sortBy('id')->map(fn ($evento): array => [
                 'estado' => $evento->to_status->label(),

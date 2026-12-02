@@ -87,17 +87,17 @@ class User extends Authenticatable implements FilamentUser
 
     public function canAccessManagementGoals(): bool
     {
-        return in_array($this->role, [UserRole::Admin, UserRole::Manager, UserRole::ManagementSupport, UserRole::OdsReviewer, UserRole::OdsValidator, UserRole::InvestmentReviewer, UserRole::GoalTracking, UserRole::InformationReviewer], true);
+        return in_array($this->role, [UserRole::Admin, UserRole::Manager, UserRole::ManagementSupport, UserRole::OdsReviewer, UserRole::OdsValidator, UserRole::InvestmentReviewer, UserRole::InvestmentManager, UserRole::GoalTracking, UserRole::InformationReviewer], true);
     }
 
     public function canReviewOdsIndicators(): bool
     {
-        return in_array($this->role, [UserRole::Admin, UserRole::Manager, UserRole::ManagementSupport, UserRole::SiidManager, UserRole::Reviewer, UserRole::OdsReviewer, UserRole::OdsValidator, UserRole::InvestmentReviewer, UserRole::InformationReviewer], true);
+        return in_array($this->role, [UserRole::Admin, UserRole::Manager, UserRole::ManagementSupport, UserRole::SiidManager, UserRole::Reviewer, UserRole::OdsReviewer, UserRole::OdsValidator, UserRole::InvestmentReviewer, UserRole::InvestmentManager, UserRole::InformationReviewer], true);
     }
 
     public function canViewOdsRelations(): bool
     {
-        return in_array($this->role, [UserRole::Admin, UserRole::Manager, UserRole::InvestmentReviewer], true);
+        return in_array($this->role, [UserRole::Admin, UserRole::Manager, UserRole::InvestmentReviewer, UserRole::InvestmentManager], true);
     }
 
     public function canAccessMetaResultadoConstruccion(): bool
@@ -142,12 +142,12 @@ class User extends Authenticatable implements FilamentUser
 
     public function canManageIntelligenceCatalogs(): bool
     {
-        return in_array($this->role, [UserRole::Admin, UserRole::InvestmentReviewer], true);
+        return in_array($this->role, [UserRole::Admin, UserRole::InvestmentReviewer, UserRole::InvestmentManager], true);
     }
 
     public function canEditInvestmentCatalogs(): bool
     {
-        return in_array($this->role, [UserRole::Admin, UserRole::InvestmentReviewer], true);
+        return in_array($this->role, [UserRole::Admin, UserRole::InvestmentReviewer, UserRole::InvestmentManager], true);
     }
 
     public function isInvestmentReviewer(): bool
@@ -172,12 +172,17 @@ class User extends Authenticatable implements FilamentUser
 
     public function hasDedicatedBankRole(): bool
     {
-        return $this->isBankReviewer() || $this->isInvestmentManager();
+        return $this->isBankReviewer() || $this->role === UserRole::BankFollowup;
     }
 
     public function veTodosLosBancos(): bool
     {
         return $this->isAdmin() || $this->isInvestmentManager();
+    }
+
+    public function puedeConsultarBancos(): bool
+    {
+        return $this->veTodosLosBancos() || $this->hasDedicatedBankRole();
     }
 
     public function puedeRevisarBancos(): bool
@@ -207,7 +212,7 @@ class User extends Authenticatable implements FilamentUser
 
     public function canManageFullPddStructure(): bool
     {
-        return $this->isAdmin() || $this->isInvestmentAdmin();
+        return $this->isAdmin() || $this->isInvestmentAdmin() || $this->isInvestmentManager();
     }
 
     public function isInformationReviewer(): bool
@@ -277,7 +282,7 @@ class User extends Authenticatable implements FilamentUser
      */
     public function veTodosLosSectores(): bool
     {
-        return in_array($this->role, [UserRole::Admin, UserRole::Manager, UserRole::ManagementSupport, UserRole::SiidManager, UserRole::Reviewer], true);
+        return in_array($this->role, [UserRole::Admin, UserRole::Manager, UserRole::ManagementSupport, UserRole::SiidManager, UserRole::Reviewer, UserRole::InvestmentManager], true);
     }
 
     /**
@@ -294,7 +299,7 @@ class User extends Authenticatable implements FilamentUser
      */
     public function gestionaReporteSectorial(): bool
     {
-        return in_array($this->role, [UserRole::Admin, UserRole::Manager, UserRole::SiidManager, UserRole::InvestmentReviewer], true);
+        return in_array($this->role, [UserRole::Admin, UserRole::Manager, UserRole::SiidManager, UserRole::InvestmentReviewer, UserRole::InvestmentManager], true);
     }
 
     /**

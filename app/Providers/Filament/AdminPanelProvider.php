@@ -11,7 +11,12 @@ use App\Filament\Pages\Home;
 use App\Filament\Pages\Investments;
 use App\Filament\Pages\PlatformAdministration;
 use App\Filament\Pages\Workspace;
+use App\Filament\Resources\BankFollowupLiaisonResource\Pages\ListBankFollowupLiaisons;
+use App\Filament\Resources\BankLiaisonResource\Pages\ListBankLiaisons;
 use App\Filament\Resources\BankRequestResource;
+use App\Filament\Resources\BankRequestResource\Pages\ListBankRequests;
+use App\Filament\Resources\BankRequestResource\Pages\ViewBankRequest;
+use App\Filament\Resources\CodigoRadicacionResource\Pages\ListCodigosRadicacion;
 use App\Filament\Resources\UserResource;
 use App\Http\Middleware\EnsureActiveUser;
 use App\Http\Middleware\SetManagementLocale;
@@ -72,6 +77,14 @@ class AdminPanelProvider extends PanelProvider
             ->widgets([])
             ->navigationGroups($this->moduleNavigationGroups())
             ->navigationItems($this->moduleNavigationItems())
+            ->renderHook(PanelsRenderHook::PAGE_START,
+                fn () => view('filament.bancos.table-loading'),
+                scopes: [ListBankRequests::class, ViewBankRequest::class, ListCodigosRadicacion::class, ListBankLiaisons::class, ListBankFollowupLiaisons::class],
+            )
+            ->renderHook(PanelsRenderHook::PAGE_START,
+                fn () => view('filament.bancos.requests-poll'),
+                scopes: [ListBankRequests::class],
+            )
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('filament.application-assets'))
             ->renderHook(PanelsRenderHook::BODY_START, fn () => view('filament.navigation-defaults'))
             ->renderHook(PanelsRenderHook::TOPBAR_START, fn () => view('filament.institucional.barra'))
@@ -132,7 +145,8 @@ class AdminPanelProvider extends PanelProvider
                 ->collapsed(),
             NavigationGroup::make('Bancos de proyectos')
                 ->icon(Heroicon::OutlinedClipboardDocumentCheck)
-                ->collapsed(false),
+                ->collapsed(false)
+                ->collapsible(),
         ];
 
         if (! $hasDedicatedInvestmentRole && ! $isGoalTracking && ! $hasDedicatedBankRole) {

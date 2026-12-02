@@ -783,9 +783,9 @@ body.hc .pdf-preview { border-color: #fff; }
 .bank-result p { font-size: .8125rem; margin: 0 0 8px; }
 .result-status { flex-shrink: 0; padding: 4px 10px; border: 1px solid transparent; border-radius: 16px; background: #e7eefc; color: #0943b5; font-size: .75rem; font-weight: bold; }
 .result-status-recibido { background: #e7eefc; color: #0943b5; border-color: #c5d4f2; }
-.result-status-en_proceso { background: #fff4d6; color: #8a5a00; border-color: #e6c36a; }
+.result-status-en_proceso, .result-status-en_firma, .result-status-firmado { background: #fff4d6; color: #8a5a00; border-color: #e6c36a; }
 .result-status-devuelto { background: #fdecec; color: #a81828; border-color: #f0b4bc; }
-.result-status-aceptado { background: #e8f5ee; color: #22634d; border-color: #b9dfc9; }
+.result-status-aceptado, .result-status-radicado { background: #e8f5ee; color: #22634d; border-color: #b9dfc9; }
 .bank-result-body { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 24px; padding: 16px 20px; }
 .bank-result h3 { font-size: .875rem; margin: 0 0 8px; }
 .result-filename { overflow-wrap: anywhere; }
@@ -916,9 +916,30 @@ body:has(.bank-request-page) main { background: #f7f9fc; }
 .bank-steps li::before { content: counter(bank-step); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 24px; height: 24px; color: var(--blue); background: #edf3ff; border-radius: 50%; font-size: .75rem; font-weight: bold; }
 .bank-steps strong { display: block; font-size: .8125rem; line-height: 1.45; margin-bottom: 5px; }
 .bank-steps span { display: block; color: #526174; font-size: .75rem; line-height: 1.6; }
-.bank-guidance-consult { border-top: 1px solid #e4eaf2; padding-top: 14px; }
+.bank-guidance-consult { margin-top: 4px; }
 .bank-request-page .bank-guidance-consult p { margin: 0 0 6px; font-size: .75rem; color: #526174; }
-.bank-guidance-consult a { display: inline-flex; gap: 10px; align-items: center; min-height: 32px; font-size: .8125rem; font-weight: bold; text-underline-offset: 3px; }
+.bank-request-page .bank-secondary-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 9px 16px;
+    border: 1px solid #bdcce3;
+    border-radius: 24px;
+    background: #fff;
+    color: var(--blue);
+    font: 700 .8125rem/1.4 var(--heading);
+    text-align: center;
+    text-decoration: none;
+    transition: background-color .15s, border-color .15s;
+}
+.bank-request-page .bank-secondary-action:hover { background: #edf3ff; border-color: var(--blue); }
+.bank-guidance-consult .bank-secondary-action { width: 100%; margin-top: 4px; }
+.bank-dependency { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 14px 16px; margin-bottom: 20px; border-radius: 10px; background: #f1f4f8; color: var(--dark); }
+.bank-dependency-info { flex: 1; min-width: 0; }
+.bank-dependency-label { display: block; margin-bottom: 4px; color: #526174; font-size: .75rem; }
+.bank-dependency-info strong { display: block; font: 700 .875rem/1.5 var(--heading); overflow-wrap: anywhere; }
+.bank-dependency .bank-secondary-action { flex-shrink: 0; }
 .bank-request-page .bank-form-panel { background: #fff; border-color: #dde5f0; border-radius: 12px; box-shadow: 0 6px 20px #21365308; }
 .bank-card-heading { border-bottom: 1px solid #e4eaf2; padding: 16px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
 .bank-card-heading h2 { font-size: 1rem; margin: 0; }
@@ -931,11 +952,15 @@ body:has(.bank-request-page) main { background: #f7f9fc; }
 .bank-request-page .field :is(input,select)[aria-invalid=true] { border-color: #a81828; }
 .bank-request-page .bank-upload-area { padding: 12px; border: 1px dashed #a6b8d3; border-radius: 8px; background: #f7faff; }
 .bank-request-page .bank-upload-area input { background: #fff; border-color: #cbd5e3; }
-.bank-submit-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px 16px; border-top: 1px solid #e4eaf2; padding-top: 14px; }
+.bank-submit-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px 16px; }
 .bank-submit-note { font-size: .6875rem; color: #526174; }
-.bank-request-page .request-button { gap: 16px; }
+.bank-request-page .request-button { justify-content: center; min-width: 132px; gap: 8px; }
 body.hc:has(.bank-request-page) main, body.hc .bank-request-page .bank-form-panel { background: #000; }
 body.hc .bank-request-page :is(.bank-page-eyebrow,.bank-page-heading h1,.bank-page-heading > p,.bank-steps span,.bank-card-heading p,.bank-guidance-consult p,.bank-submit-note) { color: #fff; }
+body.hc .bank-request-page .bank-dependency { background: #181818; color: #fff; }
+body.hc .bank-request-page .bank-dependency-label { color: #fff; }
+body.hc .bank-request-page .bank-secondary-action { background: #000; color: #ffeb00; border-color: #ffeb00; }
+body.hc .bank-request-page .bank-secondary-action:hover { background: #292929; }
 body.hc .bank-steps li::before { color: #ffeb00; background: #292929; }
 body.hc .bank-card-heading, body.hc .bank-submit-row { border-color: #fff; }
 @media(max-width:991px) {
@@ -948,6 +973,8 @@ body.hc .bank-card-heading, body.hc .bank-submit-row { border-color: #fff; }
     .bank-page-heading { margin-bottom: 16px; }
     .bank-card-heading { padding: 14px; }
     .bank-request-page .bank-form-content { padding: 14px; }
+    .bank-dependency { flex-direction: column; align-items: stretch; gap: 12px; }
+    .bank-dependency .bank-secondary-action { align-self: flex-start; }
     .bank-submit-row { align-items: flex-start; }
     .bank-request-page .request-button { margin-left: auto; }
 }
@@ -981,9 +1008,9 @@ body:has(.bank-consult-page) main { background: #f7f9fc; }
 .bank-consult-page .result-timeline p { margin: 8px 0 0; padding: 8px 12px; border-radius: 6px; background: #f4f7fb; }
 .result-mark { display: inline-block; margin-right: 8px; padding: 2px 8px; border: 1px solid transparent; border-radius: 999px; font-size: .75rem; }
 .result-mark-recibido { background: #e7eefc; color: #0943b5; border-color: #c5d4f2; }
-.result-mark-en_proceso { background: #fff4d6; color: #8a5a00; border-color: #e6c36a; }
+.result-mark-en_proceso, .result-mark-en_firma, .result-mark-firmado { background: #fff4d6; color: #8a5a00; border-color: #e6c36a; }
 .result-mark-devuelto { background: #fdecec; color: #a81828; border-color: #f0b4bc; }
-.result-mark-aceptado { background: #e8f5ee; color: #22634d; border-color: #b9dfc9; }
+.result-mark-aceptado, .result-mark-radicado { background: #e8f5ee; color: #22634d; border-color: #b9dfc9; }
 .bank-consult-page .bank-correction { padding: 8px 22px 22px; border-top: 1px solid #e4eaf2; }
 .bank-consult-page .bank-correction h3 { margin-top: 16px; }
 .bank-consult-page .bank-correction > p { margin-bottom: 16px; }
@@ -1007,4 +1034,4 @@ body.hc .bank-consult-page .bank-correction .bank-upload-area input[type=file] {
 .bank-procedure-help { margin: 6px 0 0; font-size: .75rem; line-height: 1.5; color: #526174; overflow-wrap: anywhere; }
 body.hc .bank-procedure-help { color: #fff; }
 
-.bank-fields [data-contract-field][hidden] { display: none; }
+.bank-fields .field[hidden] { display: none; }

@@ -149,6 +149,25 @@ class BankDependencyTransferTest extends TestCase
         $this->assertSame([], Storage::disk('local')->allFiles('bank-dependencies-imports'));
     }
 
+    #[TestWith([',', true])]
+    #[TestWith([';', true])]
+    #[TestWith([',', false])]
+    #[TestWith([';', false])]
+    public function test_quoted_headers_are_parsed_with_or_without_a_utf8_bom(string $separator, bool $withBom): void
+    {
+        $manager = User::factory()->create(['role' => UserRole::InvestmentManager]);
+        $original = Dependencia::factory()->create(['codigo' => 'SEC. AMBIENTE', 'nombre' => 'Ambiente anterior']);
+        $csv = ($withBom ? "\xEF\xBB\xBF" : '')
+            .implode($separator, ['"codigo"', '"nombre"', '"codigo_radicacion"'])."\r\n"
+            .implode($separator, ['"SEC. AMBIENTE"', '"Secretaría de Ambiente"', '"3-SECRE-AMB"'])."\r\n";
+
+        $this->assertSame(['creadas' => 0, 'actualizadas' => 1], $this->importar($manager, $csv));
+        $this->assertDatabaseCount('dependencias', 1);
+        $original->refresh();
+        $this->assertSame('Secretaría de Ambiente', $original->nombre);
+        $this->assertSame('3-SECRE-AMB', $original->codigo_radicacion);
+    }
+
     private function importar(User $actor, string $csv): array
     {
         $file = UploadedFile::fake()->createWithContent('dependencias.csv', $csv);

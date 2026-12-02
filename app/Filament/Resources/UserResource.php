@@ -292,6 +292,7 @@ class UserResource extends Resource
                 UserRole::GoalTracking->value,
                 UserRole::InvestmentReviewer->value,
                 UserRole::BankReviewer->value,
+                UserRole::BankFollowup->value,
             ], true))
             ->helperText('El usuario solo opera estas dependencias en seguimiento y en la radicación de bancos. Las asignaciones se conservan si cambia temporalmente de rol.');
     }

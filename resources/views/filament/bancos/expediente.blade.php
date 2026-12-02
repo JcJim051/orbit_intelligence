@@ -4,9 +4,17 @@
 
     $formato = $solicitud->archivoActual(BankRequestFileKind::Formato);
     $anexo = $solicitud->archivoActual(BankRequestFileKind::Anexo);
-    $versionVigente = max($formato?->version ?? 1, $anexo?->version ?? 1);
-    $anteriores = $solicitud->files->sortBy('id')->groupBy('version')
-        ->reject(fn ($archivos, $version): bool => (int) $version === (int) $versionVigente);
+    $vistoBueno = $solicitud->archivoActual(BankRequestFileKind::VistoBueno);
+    $firmado = $solicitud->archivoActual(BankRequestFileKind::Firmado);
+    $versionVigente = $formato?->version ?? $anexo?->version ?? 1;
+    $anexo = $anexo?->version === $versionVigente ? $anexo : null;
+    $mostrarVersionesAnteriores = ! auth()->user()?->isInvestmentManager();
+    if ($mostrarVersionesAnteriores) {
+        $anteriores = $solicitud->files
+            ->whereIn('kind', [BankRequestFileKind::Formato, BankRequestFileKind::Anexo])
+            ->sortBy('id')->groupBy('version')
+            ->reject(fn ($archivos, $version): bool => (int) $version === (int) $versionVigente);
+    }
     $eventos = $solicitud->events->sortBy('id');
     $estado = $solicitud->status instanceof BankRequestStatus ? $solicitud->status : BankRequestStatus::Recibido;
 @endphp
@@ -21,8 +29,11 @@
     <dl class="banco-ficha">
         <div><dt>Tipo de trámite</dt><dd>{{ config('bank_requests.procedure_types')[$solicitud->procedure_type] ?? 'No registrado' }}</dd></div>
         @if ($solicitud->procedure_type === 'bank_certificate')
-            <div><dt>Tipo de solicitud</dt><dd>{{ match ($solicitud->contract_type) { 'cps' => 'CPS', 'other' => 'Otro', default => 'No registrado' } }}</dd></div>
-            <div><dt>Referencia</dt><dd>{{ $solicitud->contract_reference ?: 'No registrada' }}</dd></div>
+            @php $certificateOption = config('bank_requests.certificate_options')[$solicitud->contract_type] ?? null; @endphp
+            <div><dt>Tipo de solicitud</dt><dd>{{ $certificateOption ?? match ($solicitud->contract_type) { 'cps' => 'CPS', 'other' => 'Otro', default => 'No registrado' } }}</dd></div>
+            @if ($solicitud->contract_type !== 'process')
+                <div><dt>{{ $certificateOption ? 'Cédula' : 'Referencia' }}</dt><dd>{{ $solicitud->contract_reference ?? 'No registrada' }}</dd></div>
+            @endif
         @endif
         <div><dt>Dependencia</dt><dd>{{ $solicitud->dependencia?->nombre ?? 'Sin dependencia' }}</dd></div>
         <div><dt>Funcionario de la secretaría</dt><dd>{{ $solicitud->official_name }}</dd></div>
@@ -51,7 +62,8 @@
         </ul>
     </section>
 
-    @can('update', $solicitud)
+    @if ($estado->permiteDecisionInicial())
+        @can('update', $solicitud)
         <section class="banco-paso" aria-labelledby="paso-decision">
             <h3 id="paso-decision">2. Decisión</h3>
             <p>Elija el estado. Si lo devuelve, escriba por qué: la secretaría ve ese motivo, corrige el archivo y lo reenvía con este mismo número.</p>
@@ -61,12 +73,54 @@
                 <button type="button" class="es-devolver" wire:click="mountAction('devolver')">Devolver</button>
             </div>
         </section>
-    @endcan
+        @endcan
+    @else
+        <section class="banco-paso" aria-labelledby="paso-firma">
+            <h3 id="paso-firma">2. Visto bueno, firma y radicación</h3>
+            @switch($estado)
+                @case(BankRequestStatus::Aceptado)
+                    <p>Realice el trámite en la otra plataforma y adjunte aquí el documento para enviarlo a Gerencia.</p>
+                    @break
+                @case(BankRequestStatus::EnFirma)
+                    <p>Gerencia debe comparar el documento con el formato y el anexo recibidos, descargarlo, firmarlo y cargar la versión firmada.</p>
+                    @break
+                @case(BankRequestStatus::Firmado)
+                    <p>El certificado firmado está guardado y listo para enviar a la secretaría.</p>
+                    @break
+                @case(BankRequestStatus::Radicado)
+                    <p>El certificado está disponible en la consulta pública usando el número de seguimiento.</p>
+                    @break
+            @endswitch
+            @if ($vistoBueno || $firmado)
+                <ul>
+                    @foreach (array_filter([$vistoBueno, $firmado]) as $documento)
+                        <li>
+                            <span>{{ $documento->kind->label() }}</span>
+                            @include('filament.bancos.archivo-acciones', ['archivo' => $documento])
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+            @if ($estado === BankRequestStatus::Aceptado)
+                @can('enviarAFirma', $solicitud)
+                    <div class="banco-decisiones"><button type="button" class="es-aceptar" wire:click="mountAction('enviarAFirma')">Dar visto bueno y enviar a firma</button></div>
+                @endcan
+            @endif
+            @can('gestionarFirma', $solicitud)
+                @if ($estado === BankRequestStatus::EnFirma)
+                    <div class="banco-decisiones"><button type="button" class="es-aceptar" wire:click="mountAction('cargarFirmado')">Cargar certificado firmado</button></div>
+                @elseif ($estado === BankRequestStatus::Firmado)
+                    <div class="banco-decisiones"><button type="button" class="es-aceptar" wire:click="mountAction('cargarFirmado')">Enviar certificado guardado</button></div>
+                @endif
+            @endcan
+        </section>
+    @endif
 
     <section class="banco-paso" aria-labelledby="paso-traza">
         <h3 id="paso-traza">3. Trazabilidad</h3>
         <p>Cada cambio de estado y cada reenvío queda en este expediente.</p>
 
+        @if ($mostrarVersionesAnteriores)
         <h4>Versiones anteriores</h4>
         @if ($anteriores->isEmpty())
             <p class="banco-vacio">Todavía no hay correcciones. Si devuelve el formato, la nueva carga aparecerá aquí.</p>
@@ -82,6 +136,7 @@
                     @endforeach
                 </ul>
             @endforeach
+        @endif
         @endif
 
         <h4>Historial</h4>

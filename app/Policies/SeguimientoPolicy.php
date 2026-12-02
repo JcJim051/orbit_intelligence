@@ -35,13 +35,13 @@ class SeguimientoPolicy
 
     public function importarHistorico(User $user, Seguimiento $seguimiento): bool
     {
-        return in_array($user->role, [UserRole::Admin, UserRole::InvestmentReviewer], true)
+        return in_array($user->role, [UserRole::Admin, UserRole::InvestmentReviewer, UserRole::InvestmentManager], true)
             && ! $seguimiento->estaCerrado();
     }
 
     public function cerrar(User $user, Seguimiento $seguimiento): bool
     {
-        return in_array($user->role, [UserRole::Admin, UserRole::Manager, UserRole::SiidManager, UserRole::InvestmentReviewer], true)
+        return in_array($user->role, [UserRole::Admin, UserRole::Manager, UserRole::SiidManager, UserRole::InvestmentReviewer, UserRole::InvestmentManager], true)
             && ! $seguimiento->estaCerrado();
     }
 }
