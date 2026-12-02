@@ -4,22 +4,19 @@
 @php($pesosDosDecimales = fn ($valor) => '$'.number_format((float) $valor, 2, ',', '.'))
 @php($rutaBase = [$seguimiento, $proyecto, 'dependencia' => $reporte->dependencia_id])
 @php($rubrosFinancieros = [
-    'asignado' => ['label' => 'Asignado', 'techo' => 'techo_asignado_pasiva'],
-    'comprometido' => ['label' => 'Comprometido', 'techo' => 'techo_comprometido_pasiva'],
-    'obligado' => ['label' => 'Obligado', 'techo' => 'techo_obligado_pasiva'],
-    'pagado' => ['label' => 'Pagado', 'techo' => 'techo_pagado_pasiva'],
+    'asignado' => ['label' => 'Asignado'],
+    'comprometido' => ['label' => 'Comprometido'],
+    'obligado' => ['label' => 'Obligado'],
 ])
-@php($techoRubro = fn ($techo, string $campo): float => (float) ($techo->{$campo} ?? 0))
-@php($totalTechoPorRubro = collect($rubrosFinancieros)->mapWithKeys(fn (array $rubro, string $clave): array => [$clave => (float) $techos->sum(fn ($techo) => $techoRubro($techo, $rubro['techo']))]))
+@php($techoRubro = fn ($techo, string $rubro): float => $techo->valorReferencia($rubro))
+@php($totalTechoPorRubro = collect($rubrosFinancieros)->mapWithKeys(fn (array $rubro, string $clave): array => [$clave => (float) $techos->sum(fn ($techo) => $techoRubro($techo, $clave))]))
 @php($totalProgramadoFinanciero = (float) $actividades->sum(fn ($actividad) => (float) $actividad->programaciones->whereIn('fuente_financiacion_id', $techos->pluck('fuente_financiacion_id'))->sum('valor_asignado')))
 @php($totalComprometido = (float) $ejecuciones->sum('comprometido'))
 @php($totalObligado = (float) $ejecuciones->sum('obligado'))
-@php($totalPagado = (float) $ejecuciones->sum('pagado'))
 @php($totalReportadoPorRubro = [
     'asignado' => $totalProgramadoFinanciero,
     'comprometido' => $totalComprometido,
     'obligado' => $totalObligado,
-    'pagado' => $totalPagado,
 ])
 @php($diferenciasTechoReporte = collect($rubrosFinancieros)->mapWithKeys(fn (array $rubro, string $clave): array => [$clave => [
     'label' => $rubro['label'],
@@ -121,7 +118,7 @@
         <div class="flex flex-col gap-0.5 border-b border-slate-100 px-3 py-1.5 sm:flex-row sm:items-end sm:justify-between">
             <div>
                 <h2 class="text-sm font-bold text-slate-950">Techos por fuente</h2>
-                <p class="text-slate-500" style="font-size: 11px;">Valores de referencia derivados de la pasiva PCT vigente.</p>
+                <p class="text-slate-500" style="font-size: 11px;">Valores de control de la pasiva vigente o del registro manual.</p>
             </div>
             <p class="text-slate-400" style="font-size: 11px;">{{ number_format($techos->count(), 0, ',', '.') }} fuente(s)</p>
         </div>
@@ -129,7 +126,7 @@
             <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
                 <div style="min-width: 920px;">
                     <div class="grid gap-3 border-b border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold uppercase tracking-wide text-slate-500"
-                         style="grid-template-columns: minmax(220px, 1.8fr) repeat(4, minmax(100px, 1fr)) minmax(90px, .7fr) 70px; font-size: 10px;">
+                         style="grid-template-columns: minmax(220px, 1.8fr) repeat(3, minmax(100px, 1fr)) minmax(90px, .7fr) 70px; font-size: 10px;">
                         <span>Fuente de financiación</span>
                         @foreach($rubrosFinancieros as $rubro)
                             <span>{{ $rubro['label'] }}</span>
@@ -140,11 +137,11 @@
 
                     <div class="divide-y divide-slate-100">
                         @forelse($techos as $techo)
-                            @php($asignadoTechoFuente = $techoRubro($techo, 'techo_asignado_pasiva'))
-                            @php($comprometidoTechoFuente = $techoRubro($techo, 'techo_comprometido_pasiva'))
+                            @php($asignadoTechoFuente = $techoRubro($techo, 'asignado'))
+                            @php($comprometidoTechoFuente = $techoRubro($techo, 'comprometido'))
                             @php($porcentajeTechoFuente = $asignadoTechoFuente > 0 ? ($comprometidoTechoFuente / $asignadoTechoFuente) * 100 : 0)
                             <div class="grid items-center gap-3 px-3 py-1.5"
-                                 style="grid-template-columns: minmax(220px, 1.8fr) repeat(4, minmax(100px, 1fr)) minmax(90px, .7fr) 70px;">
+                                 style="grid-template-columns: minmax(220px, 1.8fr) repeat(3, minmax(100px, 1fr)) minmax(90px, .7fr) 70px;">
                             <div class="min-w-0">
                                 <div class="min-w-0">
                                     <div class="font-semibold leading-tight text-slate-900" style="font-size: 11px;">{{ $techo->fuente->etiqueta() }}</div>
@@ -155,8 +152,8 @@
                                 </div>
                             </div>
 
-                                @foreach($rubrosFinancieros as $rubro)
-                                    @php($techoValor = $techoRubro($techo, $rubro['techo']))
+                                @foreach($rubrosFinancieros as $clave => $rubro)
+                                    @php($techoValor = $techoRubro($techo, $clave))
                                     <strong class="whitespace-nowrap text-slate-950" style="font-size: 12px;">{{ $pesosDosDecimales($techoValor) }}</strong>
                                 @endforeach
 
@@ -194,7 +191,7 @@
 
                     @if($techos->isNotEmpty())
                         <div class="grid items-center gap-3 border-t border-slate-200 bg-slate-50 px-3 py-1.5"
-                             style="grid-template-columns: minmax(220px, 1.8fr) repeat(4, minmax(100px, 1fr)) minmax(90px, .7fr) 70px; font-size: 11px;">
+                             style="grid-template-columns: minmax(220px, 1.8fr) repeat(3, minmax(100px, 1fr)) minmax(90px, .7fr) 70px; font-size: 11px;">
                             <strong class="text-slate-950">Total del techo</strong>
                             @foreach($rubrosFinancieros as $clave => $rubro)
                                 <strong class="whitespace-nowrap text-slate-950">{{ $pesosDosDecimales((float) ($totalTechoPorRubro[$clave] ?? 0)) }}</strong>
@@ -203,12 +200,11 @@
                             <span></span>
                         </div>
                         <div class="grid items-center gap-3 border-t border-slate-200 bg-emerald-50/60 px-3 py-1.5"
-                             style="grid-template-columns: minmax(220px, 1.8fr) repeat(4, minmax(100px, 1fr)) minmax(90px, .7fr) 70px; font-size: 11px;">
+                             style="grid-template-columns: minmax(220px, 1.8fr) repeat(3, minmax(100px, 1fr)) minmax(90px, .7fr) 70px; font-size: 11px;">
                             <strong class="text-emerald-950">Total reportado por metas</strong>
                             <strong class="whitespace-nowrap text-emerald-950">{{ $pesosDosDecimales($totalProgramadoFinanciero) }}</strong>
                             <strong class="whitespace-nowrap text-emerald-950">{{ $pesosDosDecimales($totalComprometido) }}</strong>
                             <strong class="whitespace-nowrap text-emerald-950">{{ $pesosDosDecimales($totalObligado) }}</strong>
-                            <strong class="whitespace-nowrap text-emerald-950">{{ $pesosDosDecimales($totalPagado) }}</strong>
                             <strong class="whitespace-nowrap text-emerald-950">{{ number_format($porcentajeEjecucionReportada, 1, ',', '.') }}%</strong>
                             <span></span>
                         </div>
@@ -245,7 +241,9 @@
                             </div>
                         </div>
                         <div class="space-y-4 px-6 py-5">
-                            <label class="field"><span>Nuevo techo</span><input type="number" step="0.01" min="0" name="valor" value="{{ old('valor', $techo->valor) }}" required></label>
+                            <label class="field"><span>Asignado</span><input type="number" step="0.01" min="0" name="valor" value="{{ old('valor', $techo->valorReferencia('asignado')) }}" required></label>
+                            <label class="field"><span>Comprometido</span><input type="number" step="0.01" min="0" name="comprometido" value="{{ old('comprometido', $techo->valorReferencia('comprometido')) }}" required></label>
+                            <label class="field"><span>Obligado</span><input type="number" step="0.01" min="0" name="obligado" value="{{ old('obligado', $techo->valorReferencia('obligado')) }}" required></label>
                             <label class="field"><span>Motivo</span><textarea name="motivo" rows="3" required minlength="10">{{ old('motivo') }}</textarea></label>
                             <label class="field"><span>Soporte</span><input type="file" name="soporte" required></label>
                             <div class="flex justify-end gap-2">
@@ -280,7 +278,6 @@
                         @php($programadoActividad = (float) $actividad->programaciones->whereIn('fuente_financiacion_id', $techos->pluck('fuente_financiacion_id'))->sum('valor_asignado'))
                         @php($comprometidoActividad = (float) $techos->sum(fn ($techo) => (float) ($ejecuciones->get($actividad->id.'-'.$techo->fuente_financiacion_id)?->comprometido ?? 0)))
                         @php($obligadoActividad = (float) $techos->sum(fn ($techo) => (float) ($ejecuciones->get($actividad->id.'-'.$techo->fuente_financiacion_id)?->obligado ?? 0)))
-                        @php($pagadoActividad = (float) $techos->sum(fn ($techo) => (float) ($ejecuciones->get($actividad->id.'-'.$techo->fuente_financiacion_id)?->pagado ?? 0)))
                         @php($porcentajeFinanciero = $programadoActividad > 0 ? ($comprometidoActividad / $programadoActividad) * 100 : 0)
                         @php($metaFinancieraGuardada = $techos->every(fn ($techo): bool => $ejecuciones->has($actividad->id.'-'.$techo->fuente_financiacion_id)))
                         <details class="overflow-hidden rounded-xl border border-slate-200 bg-white">
@@ -311,12 +308,11 @@
                                 <div class="overflow-x-auto rounded-xl border border-slate-200">
                                     <div style="min-width: 850px;">
                                         <div class="grid gap-3 border-b border-slate-200 bg-slate-50 px-3 py-2 font-semibold uppercase tracking-wide text-slate-500"
-                                             style="grid-template-columns: minmax(230px, 1.6fr) repeat(4, minmax(125px, 1fr)); font-size: 10px;">
+                                             style="grid-template-columns: minmax(230px, 1.6fr) repeat(3, minmax(125px, 1fr)); font-size: 10px;">
                                             <span>Fuente de financiación</span>
                                             <span>Asignado</span>
                                             <span>Comprometido</span>
                                             <span>Obligado</span>
-                                            <span>Pagado</span>
                                         </div>
                                         <div class="divide-y divide-slate-100">
                                             @foreach($techos as $techo)
@@ -324,7 +320,7 @@
                                                 @php($programado = $actividad->programaciones->firstWhere('fuente_financiacion_id', $techo->fuente_financiacion_id))
                                                 @php($programadoValor = (float) ($programado?->valor_asignado ?? 0))
                                                 <div class="grid items-center gap-3 px-3 py-2"
-                                                     style="grid-template-columns: minmax(230px, 1.6fr) repeat(4, minmax(125px, 1fr));">
+                                                     style="grid-template-columns: minmax(230px, 1.6fr) repeat(3, minmax(125px, 1fr));">
                                                     <div class="min-w-0">
                                                         <p class="font-semibold leading-snug text-slate-900" style="font-size: 11px;" title="{{ $techo->fuente->etiqueta() }}">{{ $techo->fuente->etiqueta() }}</p>
                                                         <input type="hidden" name="ejecucion[{{ $fila }}][actividad_id]" value="{{ $actividad->id }}">
@@ -340,7 +336,7 @@
                                                                @disabled(! $puedeEditar)>
                                                         <input data-execution-currency-hidden type="hidden" name="ejecucion[{{ $fila }}][programado]" value="{{ old("ejecucion.$fila.programado", $programadoValor) }}" @disabled(! $puedeEditar)>
                                                     </label>
-                                                    @foreach(['comprometido' => 'Comprometido', 'obligado' => 'Obligado', 'pagado' => 'Pagado'] as $campo => $label)
+                                                    @foreach(['comprometido' => 'Comprometido', 'obligado' => 'Obligado'] as $campo => $label)
                                                         <label>
                                                             <span class="sr-only">{{ $label }}</span>
                                                             <input data-execution-currency-visible class="w-full rounded-lg border border-slate-300 bg-white px-2 text-right text-slate-950"
@@ -357,12 +353,11 @@
                                             @endforeach
                                         </div>
                                         <div class="grid items-center gap-3 border-t border-slate-200 bg-slate-50 px-3 py-2"
-                                             style="grid-template-columns: minmax(230px, 1.6fr) repeat(4, minmax(125px, 1fr)); font-size: 11px;">
+                                             style="grid-template-columns: minmax(230px, 1.6fr) repeat(3, minmax(125px, 1fr)); font-size: 11px;">
                                             <strong class="text-slate-950">Total meta producto · {{ number_format($porcentajeFinanciero, 1, ',', '.') }}%</strong>
                                             <strong class="whitespace-nowrap">{{ $pesos($programadoActividad) }}</strong>
                                             <strong class="whitespace-nowrap">{{ $pesos($comprometidoActividad) }}</strong>
                                             <strong class="whitespace-nowrap">{{ $pesos($obligadoActividad) }}</strong>
-                                            <strong class="whitespace-nowrap">{{ $pesos($pagadoActividad) }}</strong>
                                         </div>
                                     </div>
                                 </div>
@@ -579,7 +574,7 @@
                                                 <thead class="bg-slate-50 text-left text-[10px] uppercase tracking-wide text-slate-500">
                                                     <tr>
                                                         <th class="min-w-64 px-3 py-2">Fuente</th>
-                                                        @foreach(['asignado', 'comprometido', 'obligado', 'pagado'] as $campo)
+                                                        @foreach(['asignado', 'comprometido', 'obligado'] as $campo)
                                                             <th class="min-w-40 px-3 py-2 text-right">{{ $campo }}</th>
                                                         @endforeach
                                                     </tr>
@@ -595,7 +590,7 @@
                                                                 <input type="hidden" name="trazadores[{{ $indiceTrazador }}][trazador_categoria_id]" value="{{ $asociacionCategoria->trazador_categoria_id }}">
                                                                 <input type="hidden" name="trazadores[{{ $indiceTrazador }}][fuente_financiacion_id]" value="{{ $fuenteId }}">
                                                             </td>
-                                                            @foreach(['asignado', 'comprometido', 'obligado', 'pagado'] as $campo)
+                                                            @foreach(['asignado', 'comprometido', 'obligado'] as $campo)
                                                                 <td class="px-3 py-2 text-right align-top">
                                                                     <input data-trazador-valor="{{ $campo }}" class="w-36 rounded-lg border border-slate-300 px-2 py-1 text-right" type="number" step="0.01" min="0" name="trazadores[{{ $indiceTrazador }}][{{ $campo }}]" value="{{ old("trazadores.$indiceTrazador.$campo", $actualTrazador ? (float) $actualTrazador->{$campo} : 0) }}" @disabled(! $puedeEditar)>
                                                                     <span class="mt-1 block whitespace-nowrap text-[9px] text-slate-400">Total fuente: {{ $pesosDosDecimales($totalFuente[$campo]) }}</span>
@@ -625,10 +620,10 @@
                                 <header class="bg-slate-50 px-3 py-2"><strong class="text-xs text-slate-800">{{ $fuentesTrazadores->get($fuenteId)?->etiqueta() ?? 'Fuente '.$fuenteId }}</strong></header>
                                 <div class="overflow-x-auto">
                                     <table class="min-w-full text-xs">
-                                        <thead class="text-right uppercase tracking-wide text-slate-500"><tr><th class="px-3 py-2 text-left">Concepto</th>@foreach(['asignado', 'comprometido', 'obligado', 'pagado'] as $campo)<th class="px-3 py-2">{{ $campo }}</th>@endforeach</tr></thead>
+                                        <thead class="text-right uppercase tracking-wide text-slate-500"><tr><th class="px-3 py-2 text-left">Concepto</th>@foreach(['asignado', 'comprometido', 'obligado'] as $campo)<th class="px-3 py-2">{{ $campo }}</th>@endforeach</tr></thead>
                                         <tbody>
-                                            <tr class="border-t border-slate-100"><td class="px-3 py-2">Total financiero</td>@foreach(['asignado', 'comprometido', 'obligado', 'pagado'] as $campo)<td class="px-3 py-2 text-right">{{ $pesosDosDecimales($totalFuente[$campo]) }}</td>@endforeach</tr>
-                                            <tr class="border-t border-slate-100 bg-slate-50 font-semibold"><td class="px-3 py-2">Sin trazador (calculado)</td>@foreach(['asignado', 'comprometido', 'obligado', 'pagado'] as $campo)<td class="px-3 py-2 text-right" data-trazador-residual="{{ $campo }}" data-total="{{ $totalFuente[$campo] }}">{{ $pesosDosDecimales($totalFuente[$campo]) }}</td>@endforeach</tr>
+                                            <tr class="border-t border-slate-100"><td class="px-3 py-2">Total financiero</td>@foreach(['asignado', 'comprometido', 'obligado'] as $campo)<td class="px-3 py-2 text-right">{{ $pesosDosDecimales($totalFuente[$campo]) }}</td>@endforeach</tr>
+                                            <tr class="border-t border-slate-100 bg-slate-50 font-semibold"><td class="px-3 py-2">Sin trazador (calculado)</td>@foreach(['asignado', 'comprometido', 'obligado'] as $campo)<td class="px-3 py-2 text-right" data-trazador-residual="{{ $campo }}" data-total="{{ $totalFuente[$campo] }}">{{ $pesosDosDecimales($totalFuente[$campo]) }}</td>@endforeach</tr>
                                         </tbody>
                                     </table>
                                 </div>

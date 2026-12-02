@@ -127,7 +127,7 @@ class User extends Authenticatable implements FilamentUser
 
     public function canConfirmOdsIndicatorRelations(): bool
     {
-        return in_array($this->role, [UserRole::Admin, UserRole::Manager, UserRole::OdsValidator], true);
+        return in_array($this->role, [UserRole::Admin, UserRole::Manager, UserRole::OdsValidator, UserRole::InvestmentReviewer], true);
     }
 
     public function canAccessPlatformAdministration(): bool
@@ -322,6 +322,13 @@ class User extends Authenticatable implements FilamentUser
     public function puedeRevisarDependenciaSeguimiento(int $dependenciaId): bool
     {
         return $this->gestionaReporteSectorial() && $this->puedeAccederDependenciaSeguimiento($dependenciaId);
+    }
+
+    public function puedeCrearTechosManuales(int $dependenciaId): bool
+    {
+        return $this->isAdmin()
+            || $this->isInvestmentManager()
+            || ($this->isInvestmentAdmin() && $this->perteneceADependencia($dependenciaId));
     }
 
     public function olvidarDependenciasAsignadas(): void

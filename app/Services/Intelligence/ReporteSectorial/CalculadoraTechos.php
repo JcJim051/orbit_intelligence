@@ -5,6 +5,8 @@ namespace App\Services\Intelligence\ReporteSectorial;
 use App\Enums\EstadoRevisionPasiva;
 use App\Enums\OrigenCambioTecho;
 use App\Exceptions\CorteCerradoException;
+use App\Models\Dependencia;
+use App\Models\FuenteFinanciacion;
 use App\Models\PasivaCarga;
 use App\Models\PasivaLinea;
 use App\Models\Proyecto;
@@ -15,6 +17,7 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 /**
@@ -111,7 +114,7 @@ class CalculadoraTechos
     /**
      * Ajuste manual excepcional de la Gerencia: exige motivo y soporte, y queda trazado.
      */
-    public function ajustar(Techo $techo, float $valor, string $motivo, UploadedFile $soporte, User $usuario): Techo
+    public function ajustar(Techo $techo, float $valor, float $comprometido, float $obligado, string $motivo, UploadedFile $soporte, User $usuario): Techo
     {
         if ($techo->seguimiento->estaCerrado()) {
             throw new CorteCerradoException;
@@ -121,9 +124,13 @@ class CalculadoraTechos
         $sha256 = hash_file('sha256', (string) $soporte->getRealPath());
         $path = $soporte->store('reporte-sectorial/soportes-techo/'.$techo->seguimiento_id, $disk);
 
-        return DB::transaction(function () use ($techo, $valor, $motivo, $usuario, $disk, $sha256, $path, $soporte): Techo {
+        return DB::transaction(function () use ($techo, $valor, $comprometido, $obligado, $motivo, $usuario, $disk, $sha256, $path, $soporte): Techo {
             $anterior = (string) $techo->valor;
-            $techo->update(['valor_ajuste' => round($valor, 2)]);
+            $techo->update([
+                'valor_ajuste' => round($valor, 2),
+                'valor_comprometido_manual' => round($comprometido, 2),
+                'valor_obligado_manual' => round($obligado, 2),
+            ]);
 
             TechoHistorial::create([
                 'techo_id' => $techo->id,
@@ -143,6 +150,80 @@ class CalculadoraTechos
             $this->auditoria->log(null, 'reporte_sectorial.techo_ajustado', $usuario, ['techo_id' => $techo->id, 'motivo' => $motivo], null, ['valor' => $anterior], ['valor' => (string) $techo->valor]);
 
             return $techo;
+        });
+    }
+
+    /**
+     * @param  list<array{fuente_financiacion_id: int|string, valor: float|string, comprometido: float|string, obligado: float|string}>  $valores
+     */
+    public function crearManuales(
+        Seguimiento $seguimiento,
+        Proyecto $proyecto,
+        Dependencia $dependencia,
+        array $valores,
+        string $motivo,
+        User $usuario,
+    ): void {
+        if ($seguimiento->estaCerrado()) {
+            throw new CorteCerradoException;
+        }
+
+        DB::transaction(function () use ($seguimiento, $proyecto, $dependencia, $valores, $motivo, $usuario): void {
+            $fuenteIds = collect($valores)->pluck('fuente_financiacion_id')->map(fn (mixed $id): int => (int) $id)->all();
+            $existentes = Techo::sinFiltroSectorial()
+                ->where('seguimiento_id', $seguimiento->id)
+                ->where('proyecto_id', $proyecto->id)
+                ->where('dependencia_id', $dependencia->id)
+                ->whereIn('fuente_financiacion_id', $fuenteIds)
+                ->with('fuente')
+                ->lockForUpdate()
+                ->get();
+
+            if ($existentes->isNotEmpty()) {
+                throw ValidationException::withMessages([
+                    'techos' => 'Ya existe un techo para: '.$existentes->map(fn (Techo $techo): string => $techo->fuente?->etiqueta() ?? 'fuente '.$techo->fuente_financiacion_id)->join(', ').'.',
+                ]);
+            }
+
+            $fuentes = FuenteFinanciacion::query()->whereIn('id', $fuenteIds)->get()->keyBy('id');
+
+            foreach ($valores as $fila) {
+                $fuenteId = (int) $fila['fuente_financiacion_id'];
+                $valor = round((float) $fila['valor'], 2);
+                $techo = Techo::sinFiltroSectorial()->create([
+                    'seguimiento_id' => $seguimiento->id,
+                    'proyecto_id' => $proyecto->id,
+                    'fuente_financiacion_id' => $fuenteId,
+                    'dependencia_id' => $dependencia->id,
+                    'valor_pasiva' => 0,
+                    'valor_ajuste' => $valor,
+                    'valor_comprometido_manual' => round((float) $fila['comprometido'], 2),
+                    'valor_obligado_manual' => round((float) $fila['obligado'], 2),
+                    'base' => 'manual',
+                    'pasiva_carga_id' => null,
+                    'lineas_count' => 0,
+                ]);
+
+                TechoHistorial::query()->create([
+                    'techo_id' => $techo->id,
+                    'seguimiento_id' => $seguimiento->id,
+                    'dependencia_id' => $dependencia->id,
+                    'valor_anterior' => null,
+                    'valor_nuevo' => $techo->valor,
+                    'origen' => OrigenCambioTecho::AjusteManual,
+                    'motivo' => $motivo,
+                    'user_id' => $usuario->id,
+                ]);
+
+                $this->auditoria->log(null, 'reporte_sectorial.techo_creado_manual', $usuario, [
+                    'techo_id' => $techo->id,
+                    'seguimiento_id' => $seguimiento->id,
+                    'proyecto_id' => $proyecto->id,
+                    'dependencia_id' => $dependencia->id,
+                    'fuente' => $fuentes->get($fuenteId)?->etiqueta(),
+                    'motivo' => $motivo,
+                ], null, [], ['valor' => (string) $techo->valor]);
+            }
         });
     }
 

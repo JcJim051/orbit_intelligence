@@ -339,7 +339,7 @@ Route::middleware(['auth', 'active'])->group(function () {
             ->whereNumber('proyecto')
             ->name('proyectos-metas.show');
 
-        Route::middleware('role:admin')->delete('/proyectos-metas/{proyecto}', [ProyectoController::class, 'destroy'])
+        Route::middleware('role:admin,investment_reviewer')->delete('/proyectos-metas/{proyecto}', [ProyectoController::class, 'destroy'])
             ->whereNumber('proyecto')->name('proyectos-metas.destroy');
 
         // Detalle de solo lectura de los conteos del listado (misma visibilidad que el índice).
@@ -355,7 +355,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/api/estructura', [PlanDesarrolloConsultaController::class, 'estructura'])->name('estructura');
         Route::get('/api/metas-resultado/{metaResultado}', [PlanDesarrolloConsultaController::class, 'metaResultado'])->name('metas-resultado.consulta');
 
-        Route::middleware('role:admin')->group(function () {
+        Route::middleware('role:admin,investment_reviewer')->group(function () {
             Route::get('/dependencias/crear', [DependenciaController::class, 'create'])->name('dependencias.create');
             Route::post('/dependencias', [DependenciaController::class, 'store'])->name('dependencias.store');
             Route::get('/dependencias/exportar', [DependenciaController::class, 'export'])->name('dependencias.export');
@@ -398,9 +398,7 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::get('/proyectos-metas/relaciones/plantilla', [ProyectoController::class, 'relationsTemplate'])->name('proyectos-metas.relations.template');
             Route::post('/proyectos-metas/relaciones', [ProyectoController::class, 'importRelations'])->name('proyectos-metas.relations.import');
             foreach ($planCatalogs as $uri => [$controller, $parameter]) {
-                $catalogRouteMiddleware = $uri === 'tipologias-inversion'
-                    ? 'role:admin'
-                    : 'role:admin,investment_reviewer';
+                $catalogRouteMiddleware = 'role:admin,investment_reviewer';
 
                 Route::get('/'.$uri.'/crear', match ($uri) {
                     'metas-producto' => fn () => redirect(Workspace::getUrl(['workspace' => 'meta-producto-crear', ...request()->query()])),
@@ -434,7 +432,7 @@ Route::middleware(['auth', 'active'])->group(function () {
                 })->middleware($catalogRouteMiddleware)->name($uri.'.edit');
                 Route::patch('/'.$uri.'/{'.$parameter.'}', [$controller, 'update'])->middleware($catalogRouteMiddleware)->name($uri.'.update');
                 Route::delete('/'.$uri.'/{'.$parameter.'}', [$controller, 'destroy'])
-                    ->middleware('role:admin')
+                    ->middleware('role:admin,investment_reviewer')
                     ->name($uri.'.destroy');
             }
         });

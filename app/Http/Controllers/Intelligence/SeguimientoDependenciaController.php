@@ -8,6 +8,7 @@ use App\Models\Actividad;
 use App\Models\Dependencia;
 use App\Models\IndicadorResultadoOdsLink;
 use App\Models\MetaProducto;
+use App\Models\PasivaLinea;
 use App\Models\PlanIndicativoMeta;
 use App\Models\Proyecto;
 use App\Models\ReporteProyecto;
@@ -152,7 +153,7 @@ class SeguimientoDependenciaController extends Controller
         ServicioReporteSectorial $servicio,
     ): View {
         $user = $request->user();
-        abort_unless($user?->puedeAccederDependenciaSeguimiento($dependencia->id), 403);
+        abort_unless($user?->puedeAccederDependenciaSeguimiento($dependencia->id) || $user?->isInvestmentManager(), 403);
 
         $seguimientos = Seguimiento::query()
             ->orderByDesc('vigencia')
@@ -179,7 +180,7 @@ class SeguimientoDependenciaController extends Controller
         }
 
         $proyectoIds = collect()
-            ->merge($dependencia->proyectos()->pluck('proyectos.id'))
+            ->merge($dependencia->proyectos()->withoutGlobalScopes()->pluck('proyectos.id'))
             ->merge(Techo::query()
                 ->withoutGlobalScopes()
                 ->where('seguimiento_id', $seguimiento->id)
@@ -223,16 +224,40 @@ class SeguimientoDependenciaController extends Controller
             ->orderByDesc('id')
             ->get();
 
-        $filas = $proyectos->map(function (Proyecto $proyecto) use ($dependencia, $seguimiento, $servicio): array {
+        $techos = $proyectos->flatMap->techos;
+        $ejecucionPasivaPorTecho = PasivaLinea::query()
+            ->withoutGlobalScopes()
+            ->whereIn('techo_id', $techos->pluck('id')->filter()->all() ?: [0])
+            ->whereIn('pasiva_carga_id', $techos->pluck('pasiva_carga_id')->filter()->all() ?: [0])
+            ->selectRaw('techo_id, pasiva_carga_id, SUM(compromisos) as comprometido, SUM(obligaciones) as obligado, SUM(pagos) as pagado')
+            ->groupBy('techo_id', 'pasiva_carga_id')
+            ->get()
+            ->keyBy(fn (PasivaLinea $linea): string => $linea->techo_id.'-'.$linea->pasiva_carga_id);
+
+        $filas = $proyectos->map(function (Proyecto $proyecto) use ($dependencia, $seguimiento, $servicio, $ejecucionPasivaPorTecho): array {
             $reporte = $proyecto->reportes->first();
             $techos = $proyecto->techos;
             $actividades = $proyecto->actividades;
             $tieneTecho = $techos->isNotEmpty();
             $programado = (float) $actividades->sum(fn ($actividad): float => (float) ($actividad->cantidad_programada ?? 0));
             $avance = (float) ($reporte?->avances?->sum(fn ($avance): float => (float) $avance->cantidad) ?? 0);
-            $comprometido = (float) ($reporte?->ejecuciones?->sum(fn ($ejecucion): float => (float) $ejecucion->comprometido) ?? 0);
-            $obligado = (float) ($reporte?->ejecuciones?->sum(fn ($ejecucion): float => (float) $ejecucion->obligado) ?? 0);
-            $pagado = (float) ($reporte?->ejecuciones?->sum(fn ($ejecucion): float => (float) $ejecucion->pagado) ?? 0);
+            $tieneEjecucionReportada = $reporte?->ejecuciones?->isNotEmpty() ?? false;
+            $ejecucionPasiva = $techos->map(function (Techo $techo) use ($ejecucionPasivaPorTecho): ?PasivaLinea {
+                if (! $techo->pasiva_carga_id) {
+                    return null;
+                }
+
+                return $ejecucionPasivaPorTecho->get($techo->id.'-'.$techo->pasiva_carga_id);
+            })->filter();
+            $comprometido = $tieneEjecucionReportada
+                ? (float) $reporte->ejecuciones->sum(fn ($ejecucion): float => (float) $ejecucion->comprometido)
+                : (float) $ejecucionPasiva->sum(fn (PasivaLinea $linea): float => (float) $linea->comprometido);
+            $obligado = $tieneEjecucionReportada
+                ? (float) $reporte->ejecuciones->sum(fn ($ejecucion): float => (float) $ejecucion->obligado)
+                : (float) $ejecucionPasiva->sum(fn (PasivaLinea $linea): float => (float) $linea->obligado);
+            $pagado = $tieneEjecucionReportada
+                ? (float) $reporte->ejecuciones->sum(fn ($ejecucion): float => (float) $ejecucion->pagado)
+                : (float) $ejecucionPasiva->sum(fn (PasivaLinea $linea): float => (float) $linea->pagado);
             $historicas = $actividades->filter(fn ($actividad): bool => $actividad->esHistoricaConsolidada())->count();
             $operativas = $actividades->count() - $historicas;
             $estado = $reporte?->estado?->label() ?? ($tieneTecho ? 'Sin iniciar' : 'Sin techo en el corte');
@@ -855,7 +880,7 @@ class SeguimientoDependenciaController extends Controller
 
         return Dependencia::query()
             ->where('activo', true)
-            ->when(! ($user?->veTodosLosSectores() ?? false), fn ($query) => $query->whereIn('id', $user?->dependenciaIdsAsignadas() ?: [0]))
+            ->when(! (($user?->veTodosLosSectores() ?? false) || ($user?->isInvestmentManager() ?? false)), fn ($query) => $query->whereIn('id', $user?->dependenciaIdsAsignadas() ?: [0]))
             ->when($search !== '', function ($query) use ($search): void {
                 $like = '%'.$search.'%';
                 $query->where(fn ($inner) => $inner

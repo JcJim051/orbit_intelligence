@@ -116,9 +116,9 @@ class ServicioReporteSectorial
 
     /**
      * Ejecución financiera acumulada por actividad y fuente. Lo comprometido por fuente no puede superar el techo
-     * derivado de la pasiva; obligado ≤ comprometido y pagado ≤ obligado.
+     * derivado de la pasiva y obligado ≤ comprometido.
      *
-     * @param  list<array{actividad_id: int, fuente_financiacion_id: int, programado?: float|string|null, comprometido: float|string, obligado: float|string, pagado: float|string}>  $filas
+     * @param  list<array{actividad_id: int, fuente_financiacion_id: int, programado?: float|string|null, comprometido: float|string, obligado: float|string}>  $filas
      */
     public function guardarEjecucion(ReporteProyecto $reporte, array $filas): void
     {
@@ -136,7 +136,6 @@ class ServicioReporteSectorial
                 $actividad = $actividades->get((int) $fila['actividad_id']);
                 $comprometido = round((float) $fila['comprometido'], 2);
                 $obligado = round((float) $fila['obligado'], 2);
-                $pagado = round((float) $fila['pagado'], 2);
 
                 if ($actividad === null) {
                     $errores["ejecucion.{$indice}"] = 'La actividad no pertenece a este proyecto y dependencia.';
@@ -152,8 +151,8 @@ class ServicioReporteSectorial
                     continue;
                 }
 
-                if ($obligado > $comprometido || $pagado > $obligado) {
-                    $errores["ejecucion.{$indice}"] = $actividad->etiqueta().': debe cumplirse comprometido ≥ obligado ≥ pagado.';
+                if ($obligado > $comprometido) {
+                    $errores["ejecucion.{$indice}"] = $actividad->etiqueta().': debe cumplirse comprometido ≥ obligado.';
 
                     continue;
                 }
@@ -166,8 +165,8 @@ class ServicioReporteSectorial
                         ->where('vigencia', $reporte->seguimiento->vigencia)
                         ->value('valor_asignado');
 
-                if ($asignado !== null && ($comprometido > $asignado || $obligado > $asignado || $pagado > $asignado)) {
-                    $errores["ejecucion.{$indice}"] = sprintf('%s: comprometido, obligado y pagado no pueden superar el asignado de esta meta y fuente (%s).', $actividad->etiqueta(), self::pesos((float) $asignado));
+                if ($asignado !== null && ($comprometido > $asignado || $obligado > $asignado)) {
+                    $errores["ejecucion.{$indice}"] = sprintf('%s: comprometido y obligado no pueden superar el asignado de esta meta y fuente (%s).', $actividad->etiqueta(), self::pesos((float) $asignado));
 
                     continue;
                 }
@@ -185,7 +184,7 @@ class ServicioReporteSectorial
                     'fuente_financiacion_id' => $fuenteId,
                     'comprometido' => $comprometido,
                     'obligado' => $obligado,
-                    'pagado' => $pagado,
+                    'pagado' => 0.0,
                 ];
             }
 
@@ -246,7 +245,7 @@ class ServicioReporteSectorial
      * Totales acumulados del reporte, agrupados por fuente. Son la única base de
      * conciliación para trazadores; las asociaciones nunca se suman directamente.
      *
-     * @return \Illuminate\Support\Collection<int, array{asignado: float, comprometido: float, obligado: float, pagado: float}>
+     * @return \Illuminate\Support\Collection<int, array{asignado: float, comprometido: float, obligado: float}>
      */
     public function totalesFinancierosPorFuente(ReporteProyecto $reporte): \Illuminate\Support\Collection
     {
@@ -256,7 +255,7 @@ class ServicioReporteSectorial
             ->selectRaw('fuente_financiacion_id, SUM(valor_asignado) total')
             ->groupBy('fuente_financiacion_id')
             ->pluck('total', 'fuente_financiacion_id');
-        $ejecucion = $reporte->ejecuciones()->selectRaw('fuente_financiacion_id, SUM(comprometido) comprometido, SUM(obligado) obligado, SUM(pagado) pagado')->groupBy('fuente_financiacion_id')->get()->keyBy('fuente_financiacion_id');
+        $ejecucion = $reporte->ejecuciones()->selectRaw('fuente_financiacion_id, SUM(comprometido) comprometido, SUM(obligado) obligado')->groupBy('fuente_financiacion_id')->get()->keyBy('fuente_financiacion_id');
 
         return $programado->keys()->merge($ejecucion->keys())->unique()->mapWithKeys(function ($fuenteId) use ($programado, $ejecucion): array {
             $fila = $ejecucion->get($fuenteId);
@@ -265,7 +264,6 @@ class ServicioReporteSectorial
                 'asignado' => round((float) ($programado[$fuenteId] ?? 0), 2),
                 'comprometido' => round((float) ($fila?->comprometido ?? 0), 2),
                 'obligado' => round((float) ($fila?->obligado ?? 0), 2),
-                'pagado' => round((float) ($fila?->pagado ?? 0), 2),
             ]];
         });
     }
@@ -297,11 +295,11 @@ class ServicioReporteSectorial
 
                 continue;
             }
-            $valores = collect(['asignado', 'comprometido', 'obligado', 'pagado'])->mapWithKeys(fn (string $campo): array => [$campo => round((float) ($fila[$campo] ?? 0), 2)])->all();
+            $valores = collect(['asignado', 'comprometido', 'obligado'])->mapWithKeys(fn (string $campo): array => [$campo => round((float) ($fila[$campo] ?? 0), 2)])->all();
             if (collect($valores)->contains(fn (float $valor): bool => $valor < 0)) {
                 $errores["trazadores.{$indice}"] = 'Los valores no pueden ser negativos.';
-            } elseif ($valores['asignado'] < $valores['comprometido'] || $valores['comprometido'] < $valores['obligado'] || $valores['obligado'] < $valores['pagado']) {
-                $errores["trazadores.{$indice}"] = 'Debe cumplirse asignado ≥ comprometido ≥ obligado ≥ pagado.';
+            } elseif ($valores['asignado'] < $valores['comprometido'] || $valores['comprometido'] < $valores['obligado']) {
+                $errores["trazadores.{$indice}"] = 'Debe cumplirse asignado ≥ comprometido ≥ obligado.';
             }
             $clave = $asociacion->id.'-'.$categoriaId.'-'.$fuenteId;
             $normalizadas[$clave] = [
@@ -310,13 +308,14 @@ class ServicioReporteSectorial
                 'fuente_financiacion_id' => $fuenteId,
                 'trazador_id' => $asociacion->trazador_id,
                 'politica_publica_departamental_id' => $asociacion->politica_publica_departamental_id,
+                'pagado' => 0.0,
             ] + $valores;
         }
 
         $tolerancia = (float) config('reporte_sectorial.tolerancia_techo', 0.01);
         foreach ($totales as $fuenteId => $total) {
             $filasFuente = collect($normalizadas)->where('fuente_financiacion_id', $fuenteId);
-            foreach (['asignado', 'comprometido', 'obligado', 'pagado'] as $campo) {
+            foreach (['asignado', 'comprometido', 'obligado'] as $campo) {
                 $trazado = round((float) $filasFuente->sum($campo), 2);
                 if ($trazado - $total[$campo] > $tolerancia) {
                     $errores["trazadores.fuente.{$fuenteId}.{$campo}"] = ucfirst($campo).': la suma trazada supera el total financiero por '.self::pesos($trazado - $total[$campo]).'.';
@@ -332,7 +331,7 @@ class ServicioReporteSectorial
             $disminuyo = $anteriores->contains(function ($anterior, string $clave) use ($normalizadas, $tolerancia): bool {
                 $actual = $normalizadas[$clave] ?? null;
 
-                return collect(['asignado', 'comprometido', 'obligado', 'pagado'])->contains(fn (string $campo): bool => (float) ($anterior->{$campo} ?? 0) - (float) ($actual[$campo] ?? 0) > $tolerancia);
+                return collect(['asignado', 'comprometido', 'obligado'])->contains(fn (string $campo): bool => (float) ($anterior->{$campo} ?? 0) - (float) ($actual[$campo] ?? 0) > $tolerancia);
             });
             if ($disminuyo && blank($justificacion)) {
                 $errores['justificacion_trazadores'] = 'Explique la disminución o reclasificación frente al corte anterior.';
@@ -521,7 +520,7 @@ class ServicioReporteSectorial
      * Guarda el reparto financiero acumulado del corte entre los municipios configurados.
      * La suma por fuente (y por meta cuando aplica) debe coincidir con la ejecución del reporte.
      *
-     * @param  list<array{actividad_id?: int|string|null, fuente_financiacion_id: int|string, municipio_id: int|string, programado?: float|string|null, comprometido?: float|string|null, obligado?: float|string|null, pagado?: float|string|null}>  $filas
+     * @param  list<array{actividad_id?: int|string|null, fuente_financiacion_id: int|string, municipio_id: int|string, programado?: float|string|null, comprometido?: float|string|null, obligado?: float|string|null}>  $filas
      */
     public function guardarDistribucion(ReporteProyecto $reporte, array $filas): void
     {
@@ -578,8 +577,8 @@ class ServicioReporteSectorial
         $esperados = [];
         foreach ($esperadosFuente as $claveFuente => $valores) {
             $claveMeta = $meta ? explode('-', $claveFuente)[0] : 'proyecto';
-            $esperados[$claveMeta] ??= ['programado' => 0.0, 'comprometido' => 0.0, 'obligado' => 0.0, 'pagado' => 0.0];
-            foreach (['programado', 'comprometido', 'obligado', 'pagado'] as $campo) {
+            $esperados[$claveMeta] ??= ['programado' => 0.0, 'comprometido' => 0.0, 'obligado' => 0.0];
+            foreach (['programado', 'comprometido', 'obligado'] as $campo) {
                 $esperados[$claveMeta][$campo] += (float) $valores[$campo];
             }
         }
@@ -590,12 +589,12 @@ class ServicioReporteSectorial
         // El comprometido regionalizado nunca puede superar ni el reportado del corte ni el techo de la pasiva.
         foreach ($esperados as $clave => $esperado) {
             $total = $reportados->get($clave, collect())->reduce(function (array $totales, array $fila): array {
-                foreach (['programado', 'comprometido', 'obligado', 'pagado'] as $campo) {
+                foreach (['programado', 'comprometido', 'obligado'] as $campo) {
                     $totales[$campo] += (float) $fila[$campo];
                 }
 
                 return $totales;
-            }, ['programado' => 0.0, 'comprometido' => 0.0, 'obligado' => 0.0, 'pagado' => 0.0]);
+            }, ['programado' => 0.0, 'comprometido' => 0.0, 'obligado' => 0.0]);
 
             foreach (['comprometido'] as $campo) {
                 // Se permite guardar una distribución parcial para continuar
@@ -811,7 +810,6 @@ class ServicioReporteSectorial
                 'fuente_financiacion_id' => $e->fuente_financiacion_id,
                 'comprometido' => (float) $e->comprometido,
                 'obligado' => (float) $e->obligado,
-                'pagado' => (float) $e->pagado,
             ])->all();
 
             try {
@@ -948,11 +946,7 @@ class ServicioReporteSectorial
     private function validarContraTecho(ReporteProyecto $reporte, array $todas, \Illuminate\Support\Collection $techos, array $nuevas): void
     {
         $tolerancia = (float) config('reporte_sectorial.tolerancia_techo', 0);
-        $rubros = [
-            'comprometido' => ['label' => 'Comprometido', 'techo' => 'techo_comprometido_pasiva'],
-            'obligado' => ['label' => 'Obligado', 'techo' => 'techo_obligado_pasiva'],
-            'pagado' => ['label' => 'Pagado', 'techo' => 'techo_pagado_pasiva'],
-        ];
+        $rubros = ['comprometido' => 'Comprometido', 'obligado' => 'Obligado'];
         $totales = [];
 
         foreach ($todas as $fila) {
@@ -967,9 +961,9 @@ class ServicioReporteSectorial
             $techo = $techos->get($fuenteId);
             $fuente = $techo?->fuente ?? FuenteFinanciacion::query()->find($fuenteId);
 
-            foreach ($rubros as $campo => $configuracion) {
+            foreach ($rubros as $campo => $label) {
                 $total = (float) ($valores[$campo] ?? 0);
-                $valorTecho = $techo === null ? 0.0 : (float) ($techo->{$configuracion['techo']} ?? 0);
+                $valorTecho = $techo?->valorReferencia($campo) ?? 0.0;
 
                 if ($total <= $valorTecho + $tolerancia) {
                     continue;
@@ -978,7 +972,7 @@ class ServicioReporteSectorial
                 $errores['ejecucion.fuente.'.$fuenteId.'.'.$campo] = sprintf(
                     '%s — %s: el total reportado (%s) supera el techo de la pasiva (%s) por %s.',
                     $fuente?->etiqueta() ?? 'Fuente '.$fuenteId,
-                    $configuracion['label'],
+                    $label,
                     self::pesos($total),
                     self::pesos($valorTecho),
                     self::pesos($total - $valorTecho),
@@ -1005,7 +999,6 @@ class ServicioReporteSectorial
             ->where('proyecto_id', $proyecto->id)
             ->where('dependencia_id', $dependencia->id)
             ->with('fuente')
-            ->withSum('lineas as techo_asignado_pasiva', 'apropiacion_definitiva')
             ->get()
             ->keyBy('fuente_financiacion_id');
 
@@ -1013,7 +1006,7 @@ class ServicioReporteSectorial
 
         foreach ($programado as $fuenteId => $total) {
             $techo = $techos->get($fuenteId);
-            $valorTecho = $techo === null ? 0.0 : (float) ($techo->techo_asignado_pasiva ?? 0);
+            $valorTecho = $techo?->valorReferencia('asignado') ?? 0.0;
 
             if ((float) $total > $valorTecho) {
                 $fuente = $techo?->fuente ?? FuenteFinanciacion::query()->find($fuenteId);
@@ -1028,7 +1021,7 @@ class ServicioReporteSectorial
 
     /**
      * Exige que cada meta producto haya sido guardada y que la distribución por fuente
-     * coincida con Asignado, Comprometido, Obligado y Pagado de la pasiva.
+     * coincida con Asignado, Comprometido y Obligado de la pasiva.
      *
      * @param  \Illuminate\Support\Collection<int, Techo>  $techos
      */
@@ -1056,19 +1049,14 @@ class ServicioReporteSectorial
             ->selectRaw('fuente_financiacion_id, SUM(valor_asignado) as total')
             ->pluck('total', 'fuente_financiacion_id');
         $ejecucionPorFuente = $ejecuciones->groupBy('fuente_financiacion_id');
-        $rubros = [
-            'asignado' => ['label' => 'Programado', 'techo' => 'techo_asignado_pasiva'],
-            'comprometido' => ['label' => 'Comprometido', 'techo' => 'techo_comprometido_pasiva'],
-            'obligado' => ['label' => 'Obligado', 'techo' => 'techo_obligado_pasiva'],
-            'pagado' => ['label' => 'Pagado', 'techo' => 'techo_pagado_pasiva'],
-        ];
+        $rubros = ['asignado' => 'Programado', 'comprometido' => 'Comprometido', 'obligado' => 'Obligado'];
 
         foreach ($techos as $fuenteId => $techo) {
-            foreach ($rubros as $campo => $configuracion) {
+            foreach ($rubros as $campo => $label) {
                 $reportado = $campo === 'asignado'
                     ? (float) ($programadoPorFuente[$fuenteId] ?? 0)
                     : (float) $ejecucionPorFuente->get($fuenteId, collect())->sum($campo);
-                $valorTecho = (float) ($techo->{$configuracion['techo']} ?? 0);
+                $valorTecho = $techo->valorReferencia($campo);
                 $diferencia = $valorTecho - $reportado;
 
                 if (abs($diferencia) <= $tolerancia) {
@@ -1078,7 +1066,7 @@ class ServicioReporteSectorial
                 $errores['conciliacion.fuente.'.$fuenteId.'.'.$campo] = sprintf(
                     '%s — %s: el total reportado (%s) no coincide con el techo (%s); %s %s.',
                     $techo->fuente?->etiqueta() ?? 'Fuente '.$fuenteId,
-                    $configuracion['label'],
+                    $label,
                     self::pesos($reportado),
                     self::pesos($valorTecho),
                     $diferencia > 0 ? 'faltan' : 'excede por',
@@ -1092,7 +1080,7 @@ class ServicioReporteSectorial
         }
     }
 
-    /** @return array<string, array{programado: float, comprometido: float, obligado: float, pagado: float}> */
+    /** @return array<string, array{programado: float, comprometido: float, obligado: float}> */
     private function totalesFinancierosDelReporte(ReporteProyecto $reporte, bool $porMeta): array
     {
         $metasRegionalizadas = $this->metasRegionalizadasIds($reporte);
@@ -1109,14 +1097,14 @@ class ServicioReporteSectorial
 
         foreach ($programaciones as $fila) {
             $key = $clave((int) $fila->fuente_financiacion_id, $porMeta ? (int) $fila->actividad_id : null);
-            $totales[$key] ??= ['programado' => 0.0, 'comprometido' => 0.0, 'obligado' => 0.0, 'pagado' => 0.0];
+            $totales[$key] ??= ['programado' => 0.0, 'comprometido' => 0.0, 'obligado' => 0.0];
             $totales[$key]['programado'] += (float) $fila->valor_asignado;
         }
 
         foreach ($ejecuciones as $fila) {
             $key = $clave((int) $fila->fuente_financiacion_id, $porMeta ? (int) $fila->actividad_id : null);
-            $totales[$key] ??= ['programado' => 0.0, 'comprometido' => 0.0, 'obligado' => 0.0, 'pagado' => 0.0];
-            foreach (['comprometido', 'obligado', 'pagado'] as $campo) {
+            $totales[$key] ??= ['programado' => 0.0, 'comprometido' => 0.0, 'obligado' => 0.0];
+            foreach (['comprometido', 'obligado'] as $campo) {
                 $totales[$key][$campo] += (float) $fila->{$campo};
             }
         }
@@ -1161,15 +1149,15 @@ class ServicioReporteSectorial
         $esperados = [];
         foreach ($esperadosFuente as $claveFuente => $valores) {
             $claveMeta = $porMeta ? explode('-', $claveFuente)[0] : 'proyecto';
-            $esperados[$claveMeta] ??= ['programado' => 0.0, 'comprometido' => 0.0, 'obligado' => 0.0, 'pagado' => 0.0];
-            foreach (['programado', 'comprometido', 'obligado', 'pagado'] as $campo) {
+            $esperados[$claveMeta] ??= ['programado' => 0.0, 'comprometido' => 0.0, 'obligado' => 0.0];
+            foreach (['programado', 'comprometido', 'obligado'] as $campo) {
                 $esperados[$claveMeta][$campo] += (float) $valores[$campo];
             }
         }
         $totales = [];
         foreach ($filas as $fila) {
             $key = $porMeta ? (string) ($fila['actividad_id'] ?? 0) : 'proyecto';
-            $totales[$key] ??= ['programado' => 0.0, 'comprometido' => 0.0, 'obligado' => 0.0, 'pagado' => 0.0];
+            $totales[$key] ??= ['programado' => 0.0, 'comprometido' => 0.0, 'obligado' => 0.0];
             foreach (['comprometido'] as $campo) {
                 $totales[$key][$campo] += (float) ($fila[$campo] ?? 0);
             }

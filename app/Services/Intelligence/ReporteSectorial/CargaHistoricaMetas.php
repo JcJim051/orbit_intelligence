@@ -562,7 +562,7 @@ class CargaHistoricaMetas
         $ejecucion->fill([
             'comprometido' => $fila['comprometido'],
             'obligado' => $fila['obligado'],
-            'pagado' => $fila['obligado'],
+            'pagado' => 0,
         ])->save();
 
         return $existiaReporte || $existiaActividad || $existiaProgramacion || $existiaAvance || $existiaEjecucion;

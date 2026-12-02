@@ -345,7 +345,7 @@ class MetaResultadoConstruccionController extends Controller
             return false;
         }
 
-        if (method_exists($user, 'isAdmin') && $user->isAdmin()) {
+        if ($user->canManageFullPddStructure()) {
             return true;
         }
 

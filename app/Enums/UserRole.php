@@ -51,7 +51,7 @@ enum UserRole: string
             self::OdsReviewer => 'Revisa indicadores de resultado y propone o rechaza relaciones con indicadores ODS.',
             self::OdsValidator => 'Confirma las relaciones ODS propuestas por el equipo revisor.',
             self::InvestmentReviewer => 'Administra inversión y estructura PDD; opera únicamente las dependencias asignadas.',
-            self::InvestmentManager => 'Gestiona únicamente Bancos de proyectos: revisa solicitudes de todas las dependencias y administra códigos de radicación.',
+            self::InvestmentManager => 'Gestiona Bancos de proyectos y puede crear techos manuales para el seguimiento a metas.',
             self::GoalTracking => 'Diligencia y envía el seguimiento de las dependencias asignadas.',
             self::InformationReviewer => 'Revisa fichas y series de indicadores territoriales, y actúa como Revisor ODS sobre las tareas asignadas.',
             self::Webmaster => 'Administra la publicación, orden y tableros del catálogo público sin modificar fichas ni series.',
@@ -102,15 +102,16 @@ enum UserRole: string
                 'Consultar el módulo de seguimiento a metas.',
             ],
             self::InvestmentReviewer => [
-                'Crear y editar metas, indicadores, proyectos y resultados.',
-                'Cargar plantillas de seguimiento mensual.',
-                'Revisar construcción de metas resultado sin eliminar registros.',
+                'Administrar la estructura completa del Plan de Desarrollo.',
+                'Administrar cortes, pasivas y catálogos del seguimiento a metas.',
+                'Operar el seguimiento únicamente para las dependencias asignadas.',
             ],
             self::InvestmentManager => [
                 'Consultar y revisar todas las solicitudes de banco.',
                 'Aceptar, devolver y eliminar solicitudes de banco.',
                 'Asignar y actualizar códigos de radicación de las dependencias.',
                 'Crear y administrar enlaces de seguimiento de bancos por dependencia.',
+                'Crear techos manuales por fuente de financiación para cualquier dependencia.',
             ],
             self::GoalTracking => [
                 'Consultar únicamente las dependencias asignadas.',

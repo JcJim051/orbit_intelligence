@@ -270,6 +270,16 @@ class Workspace extends Page
     private function authorizeWorkspace(?User $user): void
     {
         abort_unless($user, 403);
+
+        if ($user->isInvestmentManager()) {
+            abort_unless(in_array($this->workspace, [
+                'seguimiento-dependencias',
+                'seguimiento-dependencia-reportar',
+            ], true), 403);
+
+            return;
+        }
+
         abort_if($user->hasDedicatedBankRole(), 403);
 
         if ($user->hasDedicatedInvestmentRole()) {

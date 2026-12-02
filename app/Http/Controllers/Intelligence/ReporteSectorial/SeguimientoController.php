@@ -8,9 +8,9 @@ use App\Models\PasivaLinea;
 use App\Models\Seguimiento;
 use App\Services\Intelligence\ReporteSectorial\ResumenSectorial;
 use App\Services\Intelligence\ReporteSectorial\ServicioReporteSectorial;
-use Illuminate\Support\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -36,9 +36,6 @@ class SeguimientoController extends Controller
             'vigencia' => ['required', 'integer', 'between:2024,2035'],
             'mes' => ['required', 'integer', 'between:1,12', Rule::unique('seguimientos')->where('vigencia', $request->integer('vigencia'))],
             'modo_captura' => ['nullable', Rule::in(array_keys(Seguimiento::modosCaptura()))],
-            'modo_regionalizacion' => ['nullable', Rule::in(array_keys(Seguimiento::modosRegionalizacion()))],
-            'focalizacion_activa' => ['nullable', 'boolean'],
-            'distribucion_financiera_activa' => ['nullable', 'boolean'],
             'observacion' => ['nullable', 'string', 'max:2000'],
         ], [
             'mes.unique' => 'Ya existe un seguimiento para ese mes y vigencia.',
@@ -50,15 +47,7 @@ class SeguimientoController extends Controller
             unset($datos['modo_captura']);
         }
 
-        if (Schema::hasColumn('seguimientos', 'modo_regionalizacion')) {
-            $datos['modo_regionalizacion'] = $datos['modo_captura'] === Seguimiento::MODO_HISTORICO
-                ? Seguimiento::REGIONALIZACION_NINGUNA
-                : ($datos['modo_regionalizacion'] ?? Seguimiento::REGIONALIZACION_PROYECTO);
-            $datos['focalizacion_activa'] = $datos['modo_regionalizacion'] !== Seguimiento::REGIONALIZACION_NINGUNA && $request->boolean('focalizacion_activa', true);
-            $datos['distribucion_financiera_activa'] = $datos['modo_regionalizacion'] !== Seguimiento::REGIONALIZACION_NINGUNA && $request->boolean('distribucion_financiera_activa', true);
-        } else {
-            unset($datos['modo_regionalizacion']);
-        }
+        $this->aplicarRegionalizacionAutomatica($datos);
 
         $seguimiento = Seguimiento::query()->create($datos + ['created_by' => $request->user()->id]);
 
@@ -122,9 +111,6 @@ class SeguimientoController extends Controller
                     ->ignore($seguimiento->id),
             ],
             'modo_captura' => ['nullable', Rule::in(array_keys(Seguimiento::modosCaptura()))],
-            'modo_regionalizacion' => ['nullable', Rule::in(array_keys(Seguimiento::modosRegionalizacion()))],
-            'focalizacion_activa' => ['nullable', 'boolean'],
-            'distribucion_financiera_activa' => ['nullable', 'boolean'],
             'observacion' => ['nullable', 'string', 'max:2000'],
         ], [
             'mes.unique' => 'Ya existe un seguimiento para ese mes y vigencia.',
@@ -137,21 +123,43 @@ class SeguimientoController extends Controller
             unset($datos['modo_captura']);
         }
 
-        if (Schema::hasColumn('seguimientos', 'modo_regionalizacion')) {
-            $datos['modo_regionalizacion'] = $datos['modo_captura'] === Seguimiento::MODO_HISTORICO
-                ? Seguimiento::REGIONALIZACION_NINGUNA
-                : ($datos['modo_regionalizacion'] ?? $seguimiento->modo_regionalizacion ?: Seguimiento::REGIONALIZACION_PROYECTO);
-            // Un checkbox desmarcado no llega en la petición; por eso aquí se
-            // interpreta explícitamente como false para permitir apagarlo.
-            $datos['focalizacion_activa'] = $datos['modo_regionalizacion'] !== Seguimiento::REGIONALIZACION_NINGUNA && $request->boolean('focalizacion_activa');
-            $datos['distribucion_financiera_activa'] = $datos['modo_regionalizacion'] !== Seguimiento::REGIONALIZACION_NINGUNA && $request->boolean('distribucion_financiera_activa');
-        } else {
-            unset($datos['modo_regionalizacion']);
-        }
+        $this->aplicarRegionalizacionAutomatica($datos);
 
         $seguimiento->update($datos);
 
         return redirect()->route('intelligence.reporte-mensual.show', $seguimiento)->with('status', 'Seguimiento actualizado a '.$seguimiento->fresh()->etiqueta().'.');
+    }
+
+    /**
+     * La regionalización se define en el proyecto y sus metas. El seguimiento
+     * únicamente abre ambos canales para cortes operativos o mixtos.
+     *
+     * @param  array<string, mixed>  $datos
+     */
+    private function aplicarRegionalizacionAutomatica(array &$datos): void
+    {
+        if (! Schema::hasColumn('seguimientos', 'modo_regionalizacion')) {
+            unset($datos['modo_regionalizacion'], $datos['focalizacion_activa'], $datos['distribucion_financiera_activa']);
+
+            return;
+        }
+
+        $regionalizacionActiva = ($datos['modo_captura'] ?? Seguimiento::MODO_OPERATIVO) !== Seguimiento::MODO_HISTORICO;
+        $datos['modo_regionalizacion'] = $regionalizacionActiva
+            ? Seguimiento::REGIONALIZACION_PROYECTO
+            : Seguimiento::REGIONALIZACION_NINGUNA;
+
+        if (Schema::hasColumn('seguimientos', 'focalizacion_activa')) {
+            $datos['focalizacion_activa'] = $regionalizacionActiva;
+        } else {
+            unset($datos['focalizacion_activa']);
+        }
+
+        if (Schema::hasColumn('seguimientos', 'distribucion_financiera_activa')) {
+            $datos['distribucion_financiera_activa'] = $regionalizacionActiva;
+        } else {
+            unset($datos['distribucion_financiera_activa']);
+        }
     }
 
     public function datosBase(Request $request, Seguimiento $seguimiento, ResumenSectorial $resumen): View

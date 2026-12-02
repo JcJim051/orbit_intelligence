@@ -2,11 +2,19 @@
 
 namespace App\Policies;
 
+use App\Models\Dependencia;
+use App\Models\Seguimiento;
 use App\Models\Techo;
 use App\Models\User;
 
 class TechoPolicy
 {
+    public function crearManual(User $user, Seguimiento $seguimiento, Dependencia $dependencia): bool
+    {
+        return $user->puedeCrearTechosManuales($dependencia->id)
+            && ! $seguimiento->estaCerrado();
+    }
+
     public function view(User $user, Techo $techo): bool
     {
         return $user->puedeAccederDependenciaSeguimiento($techo->dependencia_id);
