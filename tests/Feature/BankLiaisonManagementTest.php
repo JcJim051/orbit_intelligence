@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\BankRequestFileKind;
 use App\Enums\BankRequestStatus;
 use App\Enums\UserRole;
 use App\Filament\Resources\BankFollowupLiaisonResource;
@@ -17,9 +18,11 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
@@ -209,12 +212,14 @@ class BankLiaisonManagementTest extends TestCase
             ->assertSee('data-bank-screen-loading', false)->assertSee($followup->email)->assertDontSee($formulator->email);
     }
 
-    public function test_followup_only_consults_assigned_dependencies_and_cannot_change_states_or_delete(): void
+    #[TestWith(['bank_reviewer'])]
+    #[TestWith(['bank_followup'])]
+    public function test_bank_liaisons_can_review_only_assigned_dependencies_without_deleting(string $role): void
     {
         $a = Dependencia::factory()->create();
         $b = Dependencia::factory()->create();
         $other = Dependencia::factory()->create();
-        $followup = User::factory()->create(['role' => UserRole::BankFollowup]);
+        $followup = User::factory()->create(['role' => UserRole::from($role)]);
         $followup->dependencias()->attach([$a->id, $b->id]);
         $own = BankRequest::factory()->create(['dependencia_id' => $a->id]);
         $second = BankRequest::factory()->create(['dependencia_id' => $b->id]);
@@ -228,12 +233,17 @@ class BankLiaisonManagementTest extends TestCase
         $this->get('/gestion/codigos-radicacion')->assertForbidden();
         foreach ([$own, $second] as $record) {
             $this->assertTrue(Gate::forUser($followup)->allows('view', $record));
-            foreach (['update', 'delete', 'enviarAFirma', 'gestionarFirma'] as $ability) {
+            $this->assertTrue(Gate::forUser($followup)->allows('update', $record));
+            $this->assertTrue(Gate::forUser($followup)->allows('enviarAFirma', $record));
+            foreach (['delete', 'gestionarFirma'] as $ability) {
                 $this->assertFalse(Gate::forUser($followup)->allows($ability, $record));
             }
         }
+        foreach (['view', 'update', 'enviarAFirma', 'delete'] as $ability) {
+            $this->assertFalse(Gate::forUser($followup)->allows($ability, $hidden));
+        }
         Livewire::test(ViewBankRequest::class, ['record' => $own->id])
-            ->assertActionHidden('enProceso')->assertActionHidden('aceptar')->assertActionHidden('devolver');
+            ->assertActionVisible('enProceso')->assertActionVisible('aceptar')->assertActionVisible('devolver');
     }
 
     public function test_manager_can_reassign_followup_accounts_but_cannot_edit_formulation_through_followup_management(): void
@@ -259,6 +269,39 @@ class BankLiaisonManagementTest extends TestCase
         } catch (ModelNotFoundException) {
             $this->assertSame(UserRole::BankReviewer, $formulator->fresh()->role);
         }
+    }
+
+    #[TestWith(['bank_reviewer'])]
+    #[TestWith(['bank_followup'])]
+    public function test_bank_liaisons_can_process_return_accept_and_submit_their_approval(string $role): void
+    {
+        Mail::fake();
+        Storage::fake('local');
+        $dependency = Dependencia::factory()->create();
+        $liaison = User::factory()->create(['role' => UserRole::from($role)]);
+        $liaison->dependencias()->attach($dependency);
+        $request = BankRequest::factory()->create(['dependencia_id' => $dependency->id]);
+
+        $page = Livewire::actingAs($liaison)->test(ViewBankRequest::class, ['record' => $request->id])
+            ->assertActionHidden('enviarAFirma')
+            ->callAction('enProceso')->assertHasNoActionErrors();
+        $this->assertSame(BankRequestStatus::EnProceso, $request->fresh()->status);
+        $page->callAction('devolver', data: ['observacion' => 'Debe corregir la información del documento.'])->assertHasNoActionErrors();
+        $this->assertSame(BankRequestStatus::Devuelto, $request->fresh()->status);
+        $page->callAction('aceptar')->assertHasNoActionErrors();
+        $this->assertSame(BankRequestStatus::Aceptado, $request->fresh()->status);
+        $page->assertActionVisible('enviarAFirma')
+            ->callAction('enviarAFirma', data: [
+                'archivo' => UploadedFile::fake()->createWithContent('visto-bueno.pdf', "%PDF-1.4\nDocumento revisado\n%%EOF"),
+            ])->assertHasNoActionErrors();
+        $request->refresh();
+        $this->assertSame(BankRequestStatus::EnFirma, $request->status);
+        $this->assertSame($liaison->id, $request->events()->where('to_status', BankRequestStatus::EnFirma)->sole()->user_id);
+        $document = $request->archivoActual(BankRequestFileKind::VistoBueno);
+        $this->assertNotNull($document);
+        Storage::disk('local')->assertExists($document->file_path);
+        $page->assertActionHidden('cargarFirmado');
+        $this->assertFalse(Gate::forUser($liaison)->allows('delete', $request));
     }
 
     private function datos(Dependencia $dependencia): array

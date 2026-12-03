@@ -108,9 +108,7 @@ class BankLiaisonResource extends Resource
                 ->options(fn (): array => Dependencia::query()->where('activo', true)->orderBy('nombre')->pluck('nombre', 'id')->all())
                 ->multiple()->searchable()->preload()->required()
                 ->rules(['array', Rule::exists('dependencias', 'id')->where('activo', true)->whereNull('deleted_at')])
-                ->helperText(static::$liaisonRole === UserRole::BankFollowup
-                    ? 'Seleccione una o más dependencias. El enlace solo podrá consultar sus solicitudes, sin cambiar estados ni eliminarlas.'
-                    : 'Seleccione una o más dependencias. El enlace solo verá y revisará sus solicitudes y no podrá eliminarlas.'),
+                ->helperText('Seleccione una o más dependencias. El enlace podrá revisar sus solicitudes, cambiar estados y dar visto bueno. No podrá eliminarlas.'),
             Toggle::make('active')->label('Cuenta activa')->default(true),
             TextInput::make('password')->label($creating ? 'Contraseña inicial' : 'Nueva contraseña')
                 ->password()->revealable()->required($creating)->minLength(12)->confirmed()
