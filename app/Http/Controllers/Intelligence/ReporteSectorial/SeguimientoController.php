@@ -21,7 +21,7 @@ class SeguimientoController extends Controller
     {
         $this->authorize('viewAny', Seguimiento::class);
 
-        $seguimientos = Seguimiento::query()->with(['pasivaVigente', 'creador'])->orderByDesc('vigencia')->orderByDesc('mes')->get();
+        $seguimientos = Seguimiento::query()->with(['pasivasVigentes', 'creador'])->orderByDesc('vigencia')->orderByDesc('mes')->get();
 
         return view('intelligence.reporte-sectorial.seguimientos.index', [
             'seguimientos' => $seguimientos,
@@ -65,7 +65,7 @@ class SeguimientoController extends Controller
         $usuario = $request->user();
 
         return view('intelligence.reporte-sectorial.seguimientos.show', [
-            'seguimiento' => $seguimiento->load(['pasivaVigente.subidoPor', 'pasivaCargas', 'creador']),
+            'seguimiento' => $seguimiento->load(['pasivasVigentes.subidoPor', 'pasivaCargas', 'creador']),
             'dependencias' => $usuario->veTodosLosSectores()
                 ? Dependencia::query()->orderBy('nombre')->get()
                 : Dependencia::query()->whereIn('id', $usuario->dependenciaIdsAsignadas())->orderBy('nombre')->get(),
@@ -171,7 +171,7 @@ class SeguimientoController extends Controller
         $usuario = $request->user();
 
         return view('intelligence.reporte-sectorial.seguimientos.datos-base', [
-            'seguimiento' => $seguimiento->load(['pasivaVigente.subidoPor', 'pasivaCargas']),
+            'seguimiento' => $seguimiento->load(['pasivasVigentes.subidoPor', 'pasivaCargas']),
             'filas' => $datos['filas'],
             'grupos' => $datos['grupos'],
             'dependencias' => $usuario->veTodosLosSectores()

@@ -50,11 +50,39 @@ class CalculadoraTechos
         }
 
         DB::transaction(function () use ($seguimiento, $carga, $usuario, $base): void {
-            $agregados = PasivaLinea::sinFiltroSectorial()
-                ->where('pasiva_carga_id', $carga->id)
-                ->where('estado_revision', EstadoRevisionPasiva::Asignada->value)
+            $cargasVigentes = PasivaCarga::query()
+                ->where('seguimiento_id', $seguimiento->id)
+                ->where('es_vigente', true)
+                ->get(['id', 'entidad_origen']);
+            $cargaIds = $cargasVigentes->pluck('id');
+            $cargaIdsGenerales = $cargasVigentes->where('entidad_origen', 'general')->pluck('id');
+            $cargaIdsDescentralizadas = $cargasVigentes->where('entidad_origen', '<>', 'general')->pluck('id');
+            $bpinesDescentralizados = PasivaLinea::sinFiltroSectorial()
+                ->whereIn('pasiva_carga_id', $cargaIdsDescentralizadas)
+                ->where('es_inversion', true)
+                ->whereNotNull('bpin')
+                ->distinct()
+                ->pluck('bpin');
+            $lineasConPrecedencia = function () use ($cargaIds, $cargaIdsGenerales, $bpinesDescentralizados) {
+                return PasivaLinea::sinFiltroSectorial()
+                    ->whereIn('pasiva_carga_id', $cargaIds)
+                    ->where('estado_revision', EstadoRevisionPasiva::Asignada->value)
+                    ->when(
+                        $cargaIdsGenerales->isNotEmpty() && $bpinesDescentralizados->isNotEmpty(),
+                        fn ($query) => $query->where(fn ($precedencia) => $precedencia
+                            ->whereNotIn('pasiva_carga_id', $cargaIdsGenerales)
+                            ->orWhereNotIn('bpin', $bpinesDescentralizados)),
+                    );
+            };
+
+            PasivaLinea::sinFiltroSectorial()
+                ->where('seguimiento_id', $seguimiento->id)
+                ->whereNotNull('techo_id')
+                ->update(['techo_id' => null]);
+
+            $agregados = $lineasConPrecedencia()
                 ->groupBy('proyecto_id', 'fuente_financiacion_id', 'dependencia_id')
-                ->selectRaw("proyecto_id, fuente_financiacion_id, dependencia_id, SUM({$base}) as total, COUNT(*) as lineas")
+                ->selectRaw("proyecto_id, fuente_financiacion_id, dependencia_id, SUM({$base}) as total, COUNT(*) as lineas, COUNT(DISTINCT pasiva_carga_id) as cargas, MAX(pasiva_carga_id) as carga_id")
                 ->get();
 
             $vistos = [];
@@ -73,15 +101,13 @@ class CalculadoraTechos
                     'valor_pasiva' => round((float) $agregado->total, 2),
                     'valor_ajuste' => null,
                     'base' => $base,
-                    'pasiva_carga_id' => $carga->id,
+                    'pasiva_carga_id' => (int) $agregado->cargas === 1 ? (int) $agregado->carga_id : null,
                     'lineas_count' => (int) $agregado->lineas,
                 ])->save();
 
                 $vistos[] = $techo->id;
 
-                PasivaLinea::sinFiltroSectorial()
-                    ->where('pasiva_carga_id', $carga->id)
-                    ->where('estado_revision', EstadoRevisionPasiva::Asignada->value)
+                $lineasConPrecedencia()
                     ->where('proyecto_id', $agregado->proyecto_id)
                     ->where('fuente_financiacion_id', $agregado->fuente_financiacion_id)
                     ->where('dependencia_id', $agregado->dependencia_id)
@@ -89,8 +115,8 @@ class CalculadoraTechos
 
                 if ($anterior === null || ! $this->iguales((float) $anterior, (float) $techo->valor)) {
                     $this->registrar($techo, $anterior, $carga, $usuario, $anterior === null
-                        ? 'Techo calculado desde la pasiva '.$carga->nombre_original
-                        : 'Techo recalculado por nueva pasiva '.$carga->nombre_original.($teniaAjuste ? ' (se retiró el ajuste manual anterior)' : ''));
+                        ? 'Techo calculado desde las pasivas vigentes; última carga: '.$carga->nombre_original
+                        : 'Techo consolidado tras cargar '.$carga->nombre_original.($teniaAjuste ? ' (se retiró el ajuste manual anterior)' : ''));
                 }
             }
 
@@ -103,7 +129,7 @@ class CalculadoraTechos
                     $techo->fill(['valor_pasiva' => 0, 'valor_ajuste' => null, 'pasiva_carga_id' => $carga->id, 'lineas_count' => 0])->save();
 
                     if (! $this->iguales((float) $anterior, 0.0)) {
-                        $this->registrar($techo, $anterior, $carga, $usuario, 'El proyecto y la fuente ya no aparecen en la pasiva '.$carga->nombre_original);
+                        $this->registrar($techo, $anterior, $carga, $usuario, 'El proyecto y la fuente ya no aparecen en ninguna pasiva vigente tras cargar '.$carga->nombre_original);
                     }
                 });
 

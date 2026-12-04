@@ -37,7 +37,7 @@ class DependenciaSeeder extends Seeder
                 continue;
             }
 
-            Dependencia::withTrashed()->updateOrCreate(
+            $dependencia = Dependencia::withTrashed()->updateOrCreate(
                 ['codigo' => trim((string) $data['codigo'])],
                 [
                     'nombre' => trim((string) $data['nombre']),
@@ -47,6 +47,10 @@ class DependenciaSeeder extends Seeder
                     'activo' => trim((string) $data['activo']) === '1',
                 ],
             );
+
+            if ($dependencia->trashed()) {
+                $dependencia->restore();
+            }
         }
 
         fclose($handle);

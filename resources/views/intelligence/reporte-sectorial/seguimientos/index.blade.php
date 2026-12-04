@@ -51,7 +51,7 @@
                     <th class="px-4 py-3">Fecha de corte</th>
                     <th class="px-4 py-3">Modo</th>
                     <th class="px-4 py-3">Estado</th>
-                    <th class="px-4 py-3">Pasiva vigente</th>
+                    <th class="px-4 py-3">Pasivas vigentes</th>
                     <th class="px-4 py-3"></th>
                 </tr>
             </thead>
@@ -62,7 +62,13 @@
                         <td class="px-4 py-3">{{ $seguimiento->fecha_corte->format('d/m/Y') }}</td>
                         <td class="px-4 py-3">{{ $seguimiento->modoCapturaLabel() }}</td>
                         <td class="px-4 py-3"><span class="status {{ $seguimiento->estaCerrado() ? 'status-approved' : 'status-pending_review' }}">{{ $seguimiento->estado->label() }}</span></td>
-                        <td class="px-4 py-3">{{ $seguimiento->pasivaVigente?->nombre_original ?? 'Sin pasiva' }}</td>
+                        <td class="px-4 py-3">
+                            @forelse($seguimiento->pasivasVigentes as $carga)
+                                <p><span class="font-semibold">{{ $carga->entidadLabel() }}:</span> {{ $carga->nombre_original }}</p>
+                            @empty
+                                Sin pasiva
+                            @endforelse
+                        </td>
                         <td class="px-4 py-3">
                             <div class="flex flex-wrap gap-3">
                                 <a class="font-semibold text-emerald-700" href="{{ route('intelligence.reporte-mensual.show', $seguimiento) }}">Ver avance</a>

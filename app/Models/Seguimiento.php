@@ -117,7 +117,17 @@ class Seguimiento extends Model
 
     public function pasivaVigente(): HasOne
     {
-        return $this->hasOne(PasivaCarga::class)->where('es_vigente', true)->latestOfMany();
+        return $this->hasOne(PasivaCarga::class)
+            ->where('entidad_origen', 'general')
+            ->where('es_vigente', true)
+            ->latestOfMany();
+    }
+
+    public function pasivasVigentes(): HasMany
+    {
+        return $this->hasMany(PasivaCarga::class)
+            ->where('es_vigente', true)
+            ->orderBy('entidad_origen');
     }
 
     public function pasivaLineas(): HasMany

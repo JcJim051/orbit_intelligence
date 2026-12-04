@@ -43,11 +43,20 @@ class SincronizadorPasivaVigente
                 [
                     'pasiva_carga_id' => $carga->id,
                     'sha256' => $carga->sha256,
-                    'origen' => 'Secretaría de Hacienda — '.$carga->nombre_original,
+                    'origen' => $this->origen($carga),
                 ],
             );
         } catch (ValidationException|InvalidArgumentException) {
             return null;
         }
+    }
+
+    private function origen(PasivaCarga $carga): string
+    {
+        $entidad = ($carga->entidad_origen ?: 'general') === 'general'
+            ? 'Secretaría de Hacienda'
+            : $carga->entidadLabel();
+
+        return $entidad.' — '.$carga->nombre_original;
     }
 }

@@ -29,18 +29,19 @@
         <section class="panel">
             <div class="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
                 <div>
-                    <h2 class="text-lg font-semibold">Pasiva del PCT</h2>
+                    <h2 class="text-lg font-semibold">Pasivas por entidad</h2>
                     <p class="mt-1 text-sm text-slate-500">
-                        @if($seguimiento->pasivaVigente)
-                            Vigente: {{ $seguimiento->pasivaVigente->nombre_original }} ({{ $seguimiento->pasivaVigente->lineas_total }} líneas, {{ $seguimiento->pasivaVigente->lineas_pendientes }} pendientes) · cargada por {{ $seguimiento->pasivaVigente->subidoPor?->name }} el {{ $seguimiento->pasivaVigente->created_at->format('d/m/Y H:i') }} · base del techo: {{ str_replace('_', ' ', $seguimiento->pasivaVigente->base_techo) }}.
-                        @else
+                        @forelse($seguimiento->pasivasVigentes as $carga)
+                            <span class="block"><strong>{{ $carga->entidadLabel() }}:</strong> {{ $carga->nombre_original }} ({{ $carga->lineas_total }} líneas, {{ $carga->lineas_pendientes }} pendientes) · {{ $carga->created_at->format('d/m/Y H:i') }}.</span>
+                        @empty
                             Aún no hay pasiva. Adjunte el informe de ejecución presupuestal de gastos (InfMesPptoCDP) en .xls, .xlsx o .csv.
-                        @endif
-                        Una nueva carga reemplaza a la anterior y recalcula los techos (queda en el historial).
+                        @endforelse
+                        Cada carga reemplaza únicamente la vigente de la entidad seleccionada. Para BPIN repetidos prevalece la pasiva descentralizada sobre la general.
                     </p>
                 </div>
                 <form method="post" action="{{ route('intelligence.reporte-mensual.pasivas.store', $seguimiento) }}" enctype="multipart/form-data" class="flex flex-col gap-2 sm:flex-row sm:items-center">
                     @csrf
+                    <label class="field sm:min-w-72"><span class="sr-only">Entidad de origen</span><select name="entidad_origen" required>@foreach(\App\Models\PasivaCarga::entidadesDisponibles() as $codigo => $nombre)<option value="{{ $codigo }}">{{ $nombre }}</option>@endforeach</select></label>
                     <label class="field sm:min-w-64"><span class="sr-only">Archivo de pasiva</span><input type="file" name="archivo" accept=".xls,.xlsx,.csv" required></label>
                     <button class="btn-primary">Cargar pasiva</button>
                 </form>

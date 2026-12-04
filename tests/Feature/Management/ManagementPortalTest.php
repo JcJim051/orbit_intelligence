@@ -4,6 +4,7 @@ namespace Tests\Feature\Management;
 
 use App\Enums\GeoLayerAccessPolicy;
 use App\Enums\GeoViewerStatus;
+use App\Enums\TipoFocalizacion;
 use App\Enums\UserRole;
 use App\Filament\Clusters\Geography\Pages\CreateGeoViewer;
 use App\Filament\Clusters\Geography\Pages\ManageGeoViewer;
@@ -16,6 +17,7 @@ use App\Models\IndicadorProducto;
 use App\Models\IndicadorResultado;
 use App\Models\MetaProducto;
 use App\Models\MetaResultado;
+use App\Models\Municipio;
 use App\Models\PlanIndicativoMeta;
 use App\Models\Proyecto;
 use App\Models\User;
@@ -266,6 +268,40 @@ class ManagementPortalTest extends TestCase
         $this->assertSame('Número', $actividad->unidad_medida);
         $this->assertSame('3.0000', $actividad->cantidad_programada);
         $this->assertSame(Actividad::ORIGEN_CONSOLIDADO_META, $actividad->origen);
+    }
+
+    public function test_departamental_project_edit_assigns_every_active_municipality_without_manual_selection(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $proyecto = Proyecto::factory()->create();
+        $municipios = Municipio::factory()->count(29)->create(['activo' => true]);
+        $inactivo = Municipio::factory()->create(['activo' => false]);
+
+        $this->actingAs($admin)
+            ->patch(route('intelligence.proyectos-metas.update', $proyecto), [
+                'bpin' => $proyecto->bpin,
+                'nombre' => $proyecto->nombre,
+                'tipo_focalizacion' => TipoFocalizacion::Departamental->value,
+                'regionalizacion_modo' => Proyecto::REGIONALIZACION_PROYECTO,
+                'municipio_id' => $municipios->first()->id,
+                'municipio_ids' => [$municipios->first()->id, $inactivo->id],
+                'activo' => '1',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $proyecto->refresh();
+        $this->assertNull($proyecto->municipio_id);
+        $this->assertSame(
+            $municipios->pluck('id')->sort()->values()->all(),
+            $proyecto->municipiosRegionalizacion()->pluck('municipios.id')->sort()->values()->all(),
+        );
+
+        $this->actingAs($admin)
+            ->followingRedirects()
+            ->get(route('intelligence.proyectos-metas.edit', $proyecto))
+            ->assertOk()
+            ->assertSee('los 29 municipios del Meta se asignan automáticamente');
     }
 
     public function test_meta_producto_life_sheet_displays_result_indicator(): void

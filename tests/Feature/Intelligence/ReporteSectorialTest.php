@@ -218,6 +218,45 @@ class ReporteSectorialTest extends TestCase
         $this->assertSame(500.0, LectorPasiva::numero($filas[0]['valores']['pagos']));
     }
 
+    public function test_idermeta_importa_excel_con_rubro_y_fuente_en_columnas_separadas(): void
+    {
+        $seguimiento = Seguimiento::factory()->create(['vigencia' => 2026, 'mes' => 11, 'created_by' => $this->admin->id]);
+        $idermeta = Dependencia::factory()->create(['codigo' => 'IDERMETA', 'nombre' => 'Instituto de Deporte y Recreación del Meta']);
+        $tasaProDeporte = FuenteFinanciacion::factory()->create([
+            'codigo' => '61',
+            'nombre' => 'Tasa Pro Deporte y Recreación',
+        ]);
+        $archivo = $this->xlsxMetas([
+            ['EJECUCION DE GASTOS CON RECURSOS A EXCEL'],
+            ['ENTIDAD: INSTITUTO DE DEPORTE Y RECREACION IDERMETA'],
+            [],
+            [],
+            ['Vigencia', 'COD CTA', 'NOMRE', 'REC', 'PPTO INI', 'ADICION', 'CREDITO', 'CCREDITO', 'REDUCCION', 'DEFINITIVO', 'CDP EXPEDIDOS', 'SALDO DISPONIBLE', 'COMPROMISOS PERIODO', 'COMPROMISOS TOTALES', 'OBLIGACIONES MES', 'OBLIGACIONES TOTALES', 'COMPROMISOS POR EJECUTAR', 'PAGOS PERIODO', 'PAGOS TOTALES', 'POR PAGAR'],
+            [2026, '2.3.43.01.1604.001', 'BPIN 2024005500168. DESARROLLO DE PROCESOS DE FORMACIÓN DEPORTIVA', null, 1000, 0, 0, 0, 0, 1000, 800, 200, 0, 700, 0, 600, 100, 0, 500, 100],
+            [2026, '2.3.43.01.1604.001.232.02.02.01.006', 'Servicios deportivos', '61', 1000, 0, 0, 0, 0, 1000, 800, 200, 0, 700, 0, 600, 100, 0, 500, 100],
+        ], 'idermeta_noviembre_2026.xlsx');
+
+        $this->actingAs($this->admin)
+            ->post(route('intelligence.reporte-mensual.pasivas.store', $seguimiento), [
+                'entidad_origen' => 'idermeta',
+                'archivo' => $archivo,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $carga = PasivaCarga::query()->sole();
+        $this->assertSame('idermeta', $carga->entidad_origen);
+        $this->assertSame(1, $carga->lineas_inversion);
+        $this->assertSame(0, $carga->lineas_pendientes);
+        $this->assertTecho($seguimiento, '2024005500168', $tasaProDeporte, $idermeta, 1000);
+
+        $linea = PasivaLinea::query()->withoutGlobalScopes()->where('es_inversion', true)->sole();
+        $this->assertSame('61', $linea->codigo_fuente);
+        $this->assertSame('700.00', $linea->compromisos);
+        $this->assertSame('600.00', $linea->obligaciones);
+        $this->assertSame('500.00', $linea->pagos);
+    }
+
     public function test_recargar_la_pasiva_recalcula_los_techos_y_deja_historial(): void
     {
         $seguimiento = $this->seguimientoConPasiva();
@@ -231,6 +270,64 @@ class ReporteSectorialTest extends TestCase
         $this->assertSame(1, PasivaCarga::query()->where('es_vigente', true)->count());
         $this->assertSame(2, PasivaCarga::query()->count());
         $this->assertSame(['208000000.00', '308000000.00'], $techo->historial()->pluck('valor_nuevo')->all());
+    }
+
+    public function test_pasivas_de_distintas_entidades_coexisten_y_reemplazar_aim_no_afecta_la_general(): void
+    {
+        $seguimiento = $this->seguimientoConPasiva();
+        $aim = Dependencia::factory()->create(['codigo' => 'AIM', 'nombre' => 'Agencia para la Infraestructura del Meta']);
+
+        $this->actingAs($this->admin)
+            ->post(route('intelligence.reporte-mensual.pasivas.store', $seguimiento), [
+                'entidad_origen' => 'aim',
+                'archivo' => $this->archivoPasivaEntidad('aim_noviembre.xls.csv', 7000000),
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(2, PasivaCarga::query()->where('es_vigente', true)->count());
+        $this->assertSame(['aim', 'general'], PasivaCarga::query()->where('es_vigente', true)->orderBy('entidad_origen')->pluck('entidad_origen')->all());
+        $this->assertTecho($seguimiento, self::BPIN_PLANEACION, $this->propios, $this->planeacion, 308000000);
+        $this->assertTecho($seguimiento, '2024005500266', $this->propios, $aim, 7000000);
+
+        $this->post(route('intelligence.reporte-mensual.pasivas.store', $seguimiento), [
+            'entidad_origen' => 'aim',
+            'archivo' => $this->archivoPasivaEntidad('aim_noviembre_v2.csv', 9000000),
+        ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(2, PasivaCarga::query()->where('es_vigente', true)->count());
+        $this->assertSame(3, PasivaCarga::query()->count());
+        $this->assertSame(1, PasivaCarga::query()->where('entidad_origen', 'aim')->where('es_vigente', false)->count());
+        $this->assertTecho($seguimiento, self::BPIN_PLANEACION, $this->propios, $this->planeacion, 308000000);
+        $this->assertTecho($seguimiento, '2024005500266', $this->propios, $aim, 9000000);
+    }
+
+    public function test_el_techo_de_la_descentralizada_prevalece_sobre_la_pasiva_general_para_el_mismo_bpin(): void
+    {
+        $seguimiento = $this->seguimientoConPasiva();
+        $aim = Dependencia::factory()->create(['codigo' => 'AIM', 'nombre' => 'Agencia para la Infraestructura del Meta']);
+
+        $this->actingAs($this->admin)
+            ->post(route('intelligence.reporte-mensual.pasivas.store', $seguimiento), [
+                'entidad_origen' => 'aim',
+                'archivo' => $this->archivoPasivaEntidad('aim_bpin_repetido.csv', 7000000, self::BPIN_PLANEACION),
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(2, PasivaCarga::query()->where('es_vigente', true)->count());
+        $this->assertTecho($seguimiento, self::BPIN_PLANEACION, $this->propios, $this->planeacion, 0);
+        $this->assertTecho($seguimiento, self::BPIN_PLANEACION, $this->propios, $aim, 7000000);
+        $this->assertSame(
+            0,
+            PasivaLinea::query()->withoutGlobalScopes()
+                ->where('dependencia_id', $this->planeacion->id)
+                ->where('bpin', self::BPIN_PLANEACION)
+                ->whereNotNull('techo_id')
+                ->count(),
+        );
     }
 
     public function test_la_pasiva_usa_la_dependencia_principal_ya_asociada_al_proyecto_como_respaldo(): void
@@ -971,6 +1068,18 @@ class ReporteSectorialTest extends TestCase
     private function archivoFixture(): UploadedFile
     {
         return UploadedFile::fake()->createWithContent('pasiva_agosto_2026.csv', (string) file_get_contents($this->rutaFixture()));
+    }
+
+    private function archivoPasivaEntidad(string $nombre, int $definitiva, string $bpin = '2024005500266'): UploadedFile
+    {
+        $contenido = implode("\n", [
+            'AGENCIA PARA LA INFRAESTRUCTURA DEL META - AIM;;;;;;;',
+            'IDENTIFICACIÓN PRESUPUESTAL;CONCEPTO;INICIAL;MODIFICACIONES;DEFINITIVA;CERTIFICADOS;COMPROMISOS;OBLIGACIONES;PAGOS',
+            "99 - 2.3.45.4503.1000.001;PROYECTO {$bpin} CONSTRUCCIÓN DE INFRAESTRUCTURA;{$definitiva};0;{$definitiva};0;0;0;0",
+            "99 - 2.3.45.4503.1000.001.2.3.2.02.02.008 - 20;Servicios de construcción;{$definitiva};0;{$definitiva};0;0;0;0",
+        ]);
+
+        return UploadedFile::fake()->createWithContent($nombre, $contenido);
     }
 
     private function proyecto(string $bpin): Proyecto

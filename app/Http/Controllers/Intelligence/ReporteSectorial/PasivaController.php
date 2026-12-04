@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Intelligence\ReporteSectorial;
 
 use App\Enums\EstadoRevisionPasiva;
 use App\Http\Controllers\Controller;
+use App\Models\PasivaCarga;
 use App\Models\PasivaLinea;
 use App\Models\Seguimiento;
 use App\Services\Intelligence\ReporteSectorial\ImportadorPasiva;
@@ -19,15 +20,22 @@ class PasivaController extends Controller
         $this->authorize('cargarPasiva', $seguimiento);
 
         $request->validate([
+            'entidad_origen' => ['nullable', Rule::in(array_keys(PasivaCarga::entidadesDisponibles()))],
             'archivo' => ['required', 'file', 'extensions:xls,xlsx,csv,txt', 'max:51200'],
         ], [
             'archivo.extensions' => 'Cargue la pasiva del PCT como .xls, .xlsx o .csv.',
         ]);
 
-        $carga = $importador->importar($seguimiento, $request->file('archivo'), $request->user());
+        $carga = $importador->importar(
+            $seguimiento,
+            $request->file('archivo'),
+            $request->user(),
+            (string) ($request->input('entidad_origen') ?: 'general'),
+        );
 
         return redirect()->route('intelligence.reporte-mensual.show', $seguimiento)->with('status', sprintf(
-            'Pasiva cargada: %d líneas (%d de inversión, %d pendientes de revisión). Techos recalculados.',
+            'Pasiva de %s cargada: %d líneas (%d de inversión, %d pendientes de revisión). Techos consolidados recalculados.',
+            $carga->entidadLabel(),
             $carga->lineas_total,
             $carga->lineas_inversion,
             $carga->lineas_pendientes,

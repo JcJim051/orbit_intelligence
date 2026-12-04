@@ -78,7 +78,8 @@ class ImportadorPasivaAnalitica
     {
         $corte = $carga->seguimiento?->fecha_corte?->toDateString() ?? '1900-01-01';
 
-        $this->registrar('error', $corte, (string) $carga->sha256, 0, 'Secretaría de Hacienda — '.$carga->nombre_original, $carga->id, $mensaje);
+        $entidad = ($carga->entidad_origen ?: 'general') === 'general' ? 'Secretaría de Hacienda' : $carga->entidadLabel();
+        $this->registrar('error', $corte, (string) $carga->sha256, 0, $entidad.' — '.$carga->nombre_original, $carga->id, $mensaje);
     }
 
     public function registrar(string $estado, ?string $corte, string $sha256, int $rubros, ?string $origen, ?int $pasivaCargaId, ?string $mensaje = null): void

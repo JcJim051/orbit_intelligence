@@ -59,6 +59,22 @@ class CatalogImportTest extends TestCase
         $this->assertSame(29, Municipio::query()->count());
     }
 
+    public function test_dependency_seeder_restores_transito_for_dropdowns(): void
+    {
+        $this->seed(DependenciaSeeder::class);
+        $transito = Dependencia::query()->where('codigo', 'TRANSITO')->sole();
+        $transito->update(['activo' => false]);
+        $transito->delete();
+
+        $this->seed(DependenciaSeeder::class);
+
+        $this->assertDatabaseHas('dependencias', [
+            'codigo' => 'TRANSITO',
+            'activo' => true,
+            'deleted_at' => null,
+        ]);
+    }
+
     public function test_administrator_creates_updates_and_soft_deletes_a_dependency(): void
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);
@@ -195,7 +211,7 @@ class CatalogImportTest extends TestCase
             ]),
         ])->assertRedirect()->assertSessionHas('status');
 
-        $this->assertSame(2, Dependencia::query()->count());
+        $this->assertSame(3, Dependencia::query()->count());
         $this->assertDatabaseHas('dependencias', ['codigo' => 'AIM', 'nombre' => 'Agencia actualizada']);
         $this->assertDatabaseHas('dependencias', ['codigo' => 'EDESA', 'nombre' => 'Empresa de servicios']);
 
@@ -227,7 +243,7 @@ class CatalogImportTest extends TestCase
 
         $this->assertNull($dependencia->fresh()->deleted_at);
         $this->assertSame('Agencia restaurada', $dependencia->fresh()->nombre);
-        $this->assertSame(1, Dependencia::query()->count());
+        $this->assertSame(2, Dependencia::query()->count());
     }
 
     public function test_rule_import_upserts_by_dependency_type_and_value_and_rolls_back_together(): void

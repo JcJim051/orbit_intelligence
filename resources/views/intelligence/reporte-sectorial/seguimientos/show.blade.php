@@ -138,40 +138,37 @@
         </article>
 
         <aside class="panel">
-            <h2 class="text-lg font-semibold">Pasiva vigente</h2>
-            @if($seguimiento->pasivaVigente)
-                <dl class="mt-4 space-y-3 text-sm">
-                    <div>
-                        <dt class="font-semibold text-slate-500">Archivo</dt>
-                        <dd class="mt-1 text-slate-900">{{ $seguimiento->pasivaVigente->nombre_original }}</dd>
-                    </div>
-                    <div>
-                        <dt class="font-semibold text-slate-500">Carga</dt>
-                        <dd class="mt-1 text-slate-900">{{ $seguimiento->pasivaVigente->lineas_total }} líneas · {{ $seguimiento->pasivaVigente->lineas_inversion }} de inversión</dd>
-                    </div>
-                    <div>
-                        <dt class="font-semibold text-slate-500">Responsable</dt>
-                        <dd class="mt-1 text-slate-900">{{ $seguimiento->pasivaVigente->subidoPor?->name ?? 'Sin dato' }}</dd>
-                    </div>
-                    <div>
-                        <dt class="font-semibold text-slate-500">Fecha</dt>
-                        <dd class="mt-1 text-slate-900">{{ $seguimiento->pasivaVigente->created_at->format('d/m/Y H:i') }}</dd>
-                    </div>
-                </dl>
-            @else
+            <h2 class="text-lg font-semibold">Pasivas vigentes por entidad</h2>
+            @forelse($seguimiento->pasivasVigentes as $carga)
+                <div class="mt-4 rounded-xl border border-slate-200 p-3 text-sm">
+                    <p class="font-semibold text-slate-900">{{ $carga->entidadLabel() }}</p>
+                    <p class="mt-1 break-words text-slate-700">{{ $carga->nombre_original }}</p>
+                    <p class="mt-1 text-xs text-slate-500">{{ $carga->lineas_total }} líneas · {{ $carga->lineas_inversion }} de inversión · {{ $carga->lineas_pendientes }} pendientes</p>
+                    <p class="mt-1 text-xs text-slate-500">{{ $carga->subidoPor?->name ?? 'Sin dato' }} · {{ $carga->created_at->format('d/m/Y H:i') }}</p>
+                </div>
+            @empty
                 <p class="mt-3 text-sm text-slate-500">Aún no hay pasiva cargada para este corte.</p>
-            @endif
+            @endforelse
 
             @can('cargarPasiva', $seguimiento)
                 <form method="post" action="{{ route('intelligence.reporte-mensual.pasivas.store', $seguimiento) }}" enctype="multipart/form-data" class="mt-5 space-y-3">
                     @csrf
                     <label class="field">
-                        <span>{{ $seguimiento->pasivaVigente ? 'Reemplazar pasiva' : 'Cargar pasiva' }}</span>
+                        <span>Entidad de origen</span>
+                        <select name="entidad_origen" required>
+                            @foreach(\App\Models\PasivaCarga::entidadesDisponibles() as $codigo => $nombre)
+                                <option value="{{ $codigo }}" @selected(old('entidad_origen') === $codigo)>{{ $nombre }}</option>
+                            @endforeach
+                        </select>
+                        <small>La nueva carga reemplazará únicamente la pasiva vigente de esta entidad.</small>
+                    </label>
+                    <label class="field">
+                        <span>Archivo de pasiva</span>
                         <input type="file" name="archivo" accept=".xls,.xlsx,.csv" required>
                         <small><strong>Archivo esperado:</strong> Ejecucion Presupuestal Noviembre 2026.xls (informe InfMesPptoCDP).</small>
                     </label>
                     <button class="btn-primary w-full">Guardar pasiva</button>
-                    <p class="text-xs text-slate-500">Una nueva carga reemplaza la vigente y recalcula los techos, conservando historial.</p>
+                    <p class="text-xs text-slate-500">Los techos se recalculan consolidando todas las entidades vigentes. Si un BPIN también aparece en la pasiva general, prevalece el valor de la entidad descentralizada.</p>
                 </form>
             @endcan
         </aside>

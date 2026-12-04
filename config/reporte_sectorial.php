@@ -28,16 +28,31 @@ return [
     | Formatos admitidos: .xlsx, .csv (separador , ; o tabulador). El .xls del PCT se guarda antes como .xlsx.
     */
     'pasiva' => [
+        'entidades' => [
+            'general' => [
+                'label' => 'Gobernación del Meta · Pasiva general',
+                'dependencia_codigo' => null,
+            ],
+            'aim' => [
+                'label' => 'Agencia para la Infraestructura del Meta · AIM',
+                'dependencia_codigo' => 'AIM',
+            ],
+            'idermeta' => [
+                'label' => 'Instituto de Deporte y Recreación del Meta · IDERMETA',
+                'dependencia_codigo' => 'IDERMETA',
+            ],
+        ],
         'columnas' => [
-            'identificacion' => ['IDENTIFICACION PRESUPUESTAL', 'IDENTIFICACION', 'RUBRO PRESUPUESTAL'],
-            'concepto' => ['CONCEPTO', 'DESCRIPCION'],
-            'apropiacion_inicial' => ['INICIAL', 'APROPIACION INICIAL'],
+            'identificacion' => ['IDENTIFICACION PRESUPUESTAL', 'IDENTIFICACION', 'RUBRO PRESUPUESTAL', 'COD CTA'],
+            'fuente_separada' => ['REC', 'RECURSO', 'FUENTE'],
+            'concepto' => ['CONCEPTO', 'DESCRIPCION', 'NOMRE', 'NOMBRE'],
+            'apropiacion_inicial' => ['INICIAL', 'APROPIACION INICIAL', 'PPTO INI'],
             'modificaciones' => ['MODIFICACIONES'],
-            'apropiacion_definitiva' => ['DEFINITIVA', 'APROPIACION DEFINITIVA'],
-            'cdp' => ['CERTIFICADOS', 'CDP'],
-            'compromisos' => ['COMPROMISOS', 'RP', 'REGISTROS'],
-            'obligaciones' => ['OBLIGACIONES'],
-            'pagos' => ['PAGOS'],
+            'apropiacion_definitiva' => ['DEFINITIVA', 'DEFINITIVO', 'APROPIACION DEFINITIVA'],
+            'cdp' => ['CERTIFICADOS', 'CDP', 'CDP EXPEDIDOS'],
+            'compromisos' => ['COMPROMISOS', 'COMPROMISOS TOTALES', 'RP', 'REGISTROS'],
+            'obligaciones' => ['OBLIGACIONES', 'OBLIGACIONES TOTALES'],
+            'pagos' => ['PAGOS', 'PAGOS TOTALES'],
         ],
         'obligatorias' => ['identificacion', 'concepto', 'apropiacion_definitiva'],
         'filas_busqueda_encabezado' => 20,

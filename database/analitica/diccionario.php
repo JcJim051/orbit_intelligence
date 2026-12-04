@@ -490,7 +490,7 @@ SQL,
         [
             'nombre' => 'v_pasiva_lineas_vigentes',
             'dominio' => 'Pasiva',
-            'descripcion' => 'Líneas de la pasiva operativa cuya carga sigue vigente en cada seguimiento. Una recarga del mismo seguimiento deja la anterior en pasiva_cargas (es_vigente en falso) y no la borra; esta vista solo muestra la vigente de cada corte.',
+            'descripcion' => 'Líneas de las pasivas operativas que siguen vigentes por entidad en cada seguimiento. Una recarga reemplaza solo la carga de la misma entidad y conserva el historial.',
             'fuente' => $hacienda,
             'corte' => 'seguimientos.fecha_corte de cada carga vigente.',
             'columnas' => [

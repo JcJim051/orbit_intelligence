@@ -49,10 +49,19 @@ class LectorPasiva
                 $registro[$campo] = $valores[$indice] ?? null;
             }
 
-            if (trim((string) ($registro['identificacion'] ?? '')) === '') {
+            $identificacion = trim((string) ($registro['identificacion'] ?? ''));
+
+            if ($identificacion === '') {
                 continue;
             }
 
+            $fuenteSeparada = trim((string) ($registro['fuente_separada'] ?? ''));
+
+            if (! str_contains($identificacion, ' - ')) {
+                $registro['identificacion'] = '00 - '.$identificacion.($fuenteSeparada !== '' ? ' - '.$fuenteSeparada : '');
+            }
+
+            unset($registro['fuente_separada']);
             $filas[] = ['fila' => $numero, 'valores' => $registro];
         }
 

@@ -22,6 +22,7 @@ class PasivaCarga extends Model
 
     protected $fillable = [
         'seguimiento_id',
+        'entidad_origen',
         'disk',
         'path',
         'nombre_original',
@@ -88,6 +89,23 @@ class PasivaCarga extends Model
     public function seguimiento(): BelongsTo
     {
         return $this->belongsTo(Seguimiento::class);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function entidadesDisponibles(): array
+    {
+        return collect(config('reporte_sectorial.pasiva.entidades', []))
+            ->mapWithKeys(fn (array $entidad, string $codigo): array => [$codigo => (string) ($entidad['label'] ?? $codigo)])
+            ->all();
+    }
+
+    public function entidadLabel(): string
+    {
+        $codigo = (string) ($this->entidad_origen ?: 'general');
+
+        return self::entidadesDisponibles()[$codigo] ?? $codigo;
     }
 
     public function lineas(): HasMany

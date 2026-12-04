@@ -114,7 +114,7 @@ class ProyectoController extends Controller
     /** @return array<string, mixed> */
     private function validateProject(Request $request, ?Proyecto $project = null): array
     {
-        return $request->validate([
+        $validated = $request->validate([
             'bpin' => ['required', 'string', 'max:20', Rule::unique('proyectos', 'bpin')->ignore($project?->id)],
             'nombre' => ['required', 'string', 'max:500'],
             'tipo_focalizacion' => ['nullable', 'string', Rule::in(array_keys(TipoFocalizacion::options()))],
@@ -135,12 +135,17 @@ class ProyectoController extends Controller
             'trazadores.*.politica_publica_departamental_id' => ['nullable', 'integer', 'exists:politicas_publicas_departamentales,id'],
             'trazadores.*.categoria_ids' => ['nullable', 'array'],
             'trazadores.*.categoria_ids.*' => ['integer', 'distinct', 'exists:trazador_categorias,id'],
-        ]) + [
+        ]);
+
+        return array_replace($validated, [
             'activo' => $request->boolean('activo'),
+            'municipio_id' => $request->string('tipo_focalizacion')->toString() === TipoFocalizacion::Municipal->value
+                ? ($request->integer('municipio_id') ?: null)
+                : null,
             'municipio_ids' => $this->municipiosDelRequest($request),
             'regionalizacion_modo' => $request->input('regionalizacion_modo', Proyecto::REGIONALIZACION_PROYECTO),
             'regionalizacion_meta_ids' => collect($request->input('regionalizacion_meta_ids', []))->map(fn ($id): int => (int) $id)->all(),
-        ];
+        ]);
     }
 
     /** @param array<int, array<string, mixed>> $filas */
@@ -246,6 +251,15 @@ class ProyectoController extends Controller
 
         if ($tipo === TipoFocalizacion::Municipal->value && $municipio > 0) {
             return [$municipio];
+        }
+
+        if ($tipo === TipoFocalizacion::Departamental->value) {
+            return Municipio::query()
+                ->where('activo', true)
+                ->orderBy('id')
+                ->pluck('id')
+                ->map(fn ($id): int => (int) $id)
+                ->all();
         }
 
         return $ids->all();

@@ -228,11 +228,10 @@ class SeguimientoDependenciaController extends Controller
         $ejecucionPasivaPorTecho = PasivaLinea::query()
             ->withoutGlobalScopes()
             ->whereIn('techo_id', $techos->pluck('id')->filter()->all() ?: [0])
-            ->whereIn('pasiva_carga_id', $techos->pluck('pasiva_carga_id')->filter()->all() ?: [0])
-            ->selectRaw('techo_id, pasiva_carga_id, SUM(compromisos) as comprometido, SUM(obligaciones) as obligado, SUM(pagos) as pagado')
-            ->groupBy('techo_id', 'pasiva_carga_id')
+            ->selectRaw('techo_id, SUM(compromisos) as comprometido, SUM(obligaciones) as obligado, SUM(pagos) as pagado')
+            ->groupBy('techo_id')
             ->get()
-            ->keyBy(fn (PasivaLinea $linea): string => $linea->techo_id.'-'.$linea->pasiva_carga_id);
+            ->keyBy('techo_id');
 
         $filas = $proyectos->map(function (Proyecto $proyecto) use ($dependencia, $seguimiento, $servicio, $ejecucionPasivaPorTecho): array {
             $reporte = $proyecto->reportes->first();
@@ -243,11 +242,7 @@ class SeguimientoDependenciaController extends Controller
             $avance = (float) ($reporte?->avances?->sum(fn ($avance): float => (float) $avance->cantidad) ?? 0);
             $tieneEjecucionReportada = $reporte?->ejecuciones?->isNotEmpty() ?? false;
             $ejecucionPasiva = $techos->map(function (Techo $techo) use ($ejecucionPasivaPorTecho): ?PasivaLinea {
-                if (! $techo->pasiva_carga_id) {
-                    return null;
-                }
-
-                return $ejecucionPasivaPorTecho->get($techo->id.'-'.$techo->pasiva_carga_id);
+                return $ejecucionPasivaPorTecho->get($techo->id);
             })->filter();
             $comprometido = $tieneEjecucionReportada
                 ? (float) $reporte->ejecuciones->sum(fn ($ejecucion): float => (float) $ejecucion->comprometido)

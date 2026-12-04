@@ -4,6 +4,7 @@ namespace App\Services\Intelligence\ReporteSectorial;
 
 use App\Enums\EstadoRevisionPasiva;
 use App\Exceptions\CorteCerradoException;
+use App\Models\Dependencia;
 use App\Models\FuenteFinanciacion;
 use App\Models\PasivaCarga;
 use App\Models\PasivaLinea;
@@ -15,6 +16,7 @@ use App\Services\Intelligence\ResolverDependenciaPasiva;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Carga una pasiva del PCT en un seguimiento:
@@ -36,25 +38,40 @@ class ImportadorPasiva
         private readonly AuditLogger $auditoria,
     ) {}
 
-    public function importar(Seguimiento $seguimiento, UploadedFile $archivo, User $usuario): PasivaCarga
+    public function importar(Seguimiento $seguimiento, UploadedFile $archivo, User $usuario, string $entidadOrigen = 'general'): PasivaCarga
     {
         if ($seguimiento->estaCerrado()) {
             throw new CorteCerradoException;
         }
 
         $extension = strtolower($archivo->getClientOriginalExtension() ?: (string) $archivo->extension());
+        $entidad = config("reporte_sectorial.pasiva.entidades.{$entidadOrigen}");
+
+        if (! is_array($entidad)) {
+            throw ValidationException::withMessages(['entidad_origen' => 'La entidad seleccionada no está habilitada para cargar pasivas.']);
+        }
+
+        $dependenciaForzada = $this->dependenciaForzada($entidad);
         $filas = $this->lector->leer((string) $archivo->getRealPath(), $extension);
         $disk = (string) config('reporte_sectorial.disk');
         $sha256 = hash_file('sha256', (string) $archivo->getRealPath());
         $path = $archivo->store('reporte-sectorial/pasivas/'.$seguimiento->id, $disk);
 
         try {
-            return DB::transaction(function () use ($seguimiento, $archivo, $usuario, $filas, $disk, $sha256, $path): PasivaCarga {
-                PasivaCarga::query()->where('seguimiento_id', $seguimiento->id)->where('es_vigente', true)->update(['es_vigente' => false]);
-                PasivaLinea::sinFiltroSectorial()->where('seguimiento_id', $seguimiento->id)->whereNotNull('techo_id')->update(['techo_id' => null]);
+            return DB::transaction(function () use ($seguimiento, $archivo, $usuario, $filas, $disk, $sha256, $path, $entidadOrigen, $dependenciaForzada): PasivaCarga {
+                $anteriores = PasivaCarga::query()
+                    ->where('seguimiento_id', $seguimiento->id)
+                    ->where('entidad_origen', $entidadOrigen)
+                    ->where('es_vigente', true)
+                    ->lockForUpdate()
+                    ->pluck('id');
+
+                PasivaCarga::query()->whereIn('id', $anteriores)->update(['es_vigente' => false]);
+                PasivaLinea::sinFiltroSectorial()->whereIn('pasiva_carga_id', $anteriores)->update(['techo_id' => null]);
 
                 $carga = PasivaCarga::create([
                     'seguimiento_id' => $seguimiento->id,
+                    'entidad_origen' => $entidadOrigen,
                     'disk' => $disk,
                     'path' => $path,
                     'nombre_original' => $archivo->getClientOriginalName(),
@@ -62,18 +79,21 @@ class ImportadorPasiva
                     'bytes' => (int) $archivo->getSize(),
                     'sha256' => $sha256,
                     'base_techo' => $this->calculadora->base(),
-                    'es_vigente' => true,
+                    'es_vigente' => false,
                     'uploaded_by' => $usuario->id,
                 ]);
 
-                $resumen = $this->guardarLineas($seguimiento, $carga, $filas);
+                $resumen = $this->guardarLineas($seguimiento, $carga, $filas, $dependenciaForzada);
                 $carga->update($resumen);
 
+                $this->validarConflictosEntreDescentralizadas($seguimiento, $carga);
+                $carga->update(['es_vigente' => true]);
                 $this->calculadora->recalcular($seguimiento, $carga, $usuario);
 
                 $this->auditoria->log(null, 'reporte_sectorial.pasiva_cargada', $usuario, [
                     'seguimiento_id' => $seguimiento->id,
                     'pasiva_carga_id' => $carga->id,
+                    'entidad_origen' => $entidadOrigen,
                     'sha256' => $sha256,
                 ] + $resumen);
 
@@ -90,7 +110,7 @@ class ImportadorPasiva
      * @param  list<array{fila: int, valores: array<string, mixed>}>  $filas
      * @return array{lineas_total: int, lineas_inversion: int, lineas_pendientes: int}
      */
-    private function guardarLineas(Seguimiento $seguimiento, PasivaCarga $carga, array $filas): array
+    private function guardarLineas(Seguimiento $seguimiento, PasivaCarga $carga, array $filas, ?Dependencia $dependenciaForzada): array
     {
         $resolver = new ResolverDependenciaPasiva;
         $fuentes = FuenteFinanciacion::query()->pluck('id', 'codigo')->mapWithKeys(fn (int $id, string $codigo): array => [mb_strtoupper($codigo) => $id]);
@@ -132,7 +152,7 @@ class ImportadorPasiva
             $motivos = [];
             $bpin = $esInversion ? ($proyectoActual['bpin'] ?? null) : null;
             $textoRegla = trim(($proyectoActual['concepto'] ?? '').' '.$concepto);
-            $dependenciaId = $resolver->resolver($identificacion, $textoRegla, $seguimiento->vigencia);
+            $dependenciaId = $dependenciaForzada?->id ?? $resolver->resolver($identificacion, $textoRegla, $seguimiento->vigencia);
             $fuenteId = $fuentes[$codigoFuente] ?? null;
             $proyectoId = null;
 
@@ -207,7 +227,7 @@ class ImportadorPasiva
 
     private function bpin(string $concepto): ?string
     {
-        $patron = '/^\W*(?:VF\W*)?B?BPIN\W*('.self::BPIN.')(?!\d)|^\W*('.self::BPIN.')(?!\d)/iu';
+        $patron = '/^\W*(?:(?:VF\W*)?B?BPIN|PROYECTO)\W*('.self::BPIN.')(?!\d)|^\W*('.self::BPIN.')(?!\d)/iu';
 
         if (preg_match($patron, $concepto, $coincidencia) !== 1) {
             return null;
@@ -218,9 +238,67 @@ class ImportadorPasiva
 
     private function nombreProyecto(string $concepto): string
     {
-        $nombre = preg_replace('/^\W*(?:VF\W*)?B?BPIN\W*'.self::BPIN.'\W*|^\W*'.self::BPIN.'\W*/iu', '', $concepto) ?? $concepto;
+        $nombre = preg_replace('/^\W*(?:(?:VF\W*)?B?BPIN|PROYECTO)\W*'.self::BPIN.'\W*|^\W*'.self::BPIN.'\W*/iu', '', $concepto) ?? $concepto;
 
         return trim($nombre) !== '' ? trim($nombre) : $concepto;
+    }
+
+    /**
+     * @param  array{dependencia_codigo?: string|null}  $entidad
+     */
+    private function dependenciaForzada(array $entidad): ?Dependencia
+    {
+        $codigo = trim((string) ($entidad['dependencia_codigo'] ?? ''));
+
+        if ($codigo === '') {
+            return null;
+        }
+
+        $dependencia = Dependencia::query()->where('codigo', $codigo)->first();
+
+        if ($dependencia === null) {
+            throw ValidationException::withMessages([
+                'entidad_origen' => "La dependencia {$codigo} no existe o no está activa. Corrija el catálogo antes de cargar esta pasiva.",
+            ]);
+        }
+
+        return $dependencia;
+    }
+
+    private function validarConflictosEntreDescentralizadas(Seguimiento $seguimiento, PasivaCarga $carga): void
+    {
+        if ($carga->entidad_origen === 'general') {
+            return;
+        }
+
+        $conflictos = PasivaLinea::sinFiltroSectorial()
+            ->where('pasiva_lineas.seguimiento_id', $seguimiento->id)
+            ->where('pasiva_lineas.pasiva_carga_id', $carga->id)
+            ->where('pasiva_lineas.es_inversion', true)
+            ->whereNotNull('pasiva_lineas.bpin')
+            ->whereExists(function ($query) use ($carga, $seguimiento): void {
+                $query->selectRaw('1')
+                    ->from('pasiva_lineas as otra_linea')
+                    ->join('pasiva_cargas as otra_carga', 'otra_carga.id', '=', 'otra_linea.pasiva_carga_id')
+                    ->whereColumn('otra_linea.bpin', 'pasiva_lineas.bpin')
+                    ->where('otra_carga.es_vigente', true)
+                    ->where('otra_carga.seguimiento_id', $seguimiento->id)
+                    ->where('otra_carga.entidad_origen', '<>', 'general')
+                    ->where('otra_carga.entidad_origen', '<>', $carga->entidad_origen);
+            })
+            ->limit(5)
+            ->distinct()
+            ->get(['bpin']);
+
+        if ($conflictos->isEmpty()) {
+            return;
+        }
+
+        $detalle = $conflictos->pluck('bpin')->implode(', ');
+
+        throw ValidationException::withMessages([
+            'archivo' => 'La carga fue cancelada porque estos BPIN ya pertenecen a otra entidad descentralizada vigente: '.$detalle.'. Un BPIN solo puede ser controlado por una descentralizada en cada corte.',
+        ]);
     }
 
     private function proyecto(string $bpin, string $nombre): int
