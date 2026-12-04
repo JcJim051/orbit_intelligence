@@ -1,4 +1,10 @@
 const contrastButton = document.querySelector('[data-accessibility="contrast"]');
+document.querySelectorAll('[data-open-bank-dialog]').forEach((button) => {
+    const dialog = document.getElementById(button.dataset.openBankDialog);
+    button.addEventListener('click', () => dialog.showModal());
+    dialog.querySelector('[data-close-bank-dialog]').addEventListener('click', () => dialog.close());
+});
+document.querySelector('[data-reopen-bank-dialog]')?.showModal();
 const decreaseButton = document.querySelector('[data-accessibility="decrease"]');
 const increaseButton = document.querySelector('[data-accessibility="increase"]');
 let contrast = false;
@@ -114,6 +120,12 @@ const contractType = document.querySelector('#contract_type');
 const contractTypeField = document.querySelector('#contract-type-field');
 const contractReference = document.querySelector('#contract_reference');
 const contractReferenceField = document.querySelector('#contract-reference-field');
+const massFile = document.querySelector('#mass_file');
+const massFileField = document.querySelector('#mass-file-field');
+const massFileResult = document.querySelector('#mass-file-result');
+const valueHelp = document.querySelector('#value-help');
+const copPattern = subject ? new RegExp(`^${subject.dataset.copPattern}$`) : null;
+let massReview;
 
 function selectedProcedureRequiresBpin() {
     return procedureType?.selectedOptions[0]?.hasAttribute('data-requires-bpin') ?? false;
@@ -132,11 +144,19 @@ function updateProcedureFields() {
     contractReferenceField.hidden = !requiresCedula;
     contractReference.disabled = !requiresCedula;
     contractReference.required = requiresCedula;
+    const requiresMassFile = isBankCertificate && contractType.selectedOptions[0]?.hasAttribute('data-requires-mass-file');
+    massFileField.hidden = !requiresMassFile;
+    massFile.disabled = !requiresMassFile;
+    massFile.required = Boolean(requiresMassFile);
     subjectField.hidden = isBankCertificate && !hasCertificateOption;
     subject.disabled = subjectField.hidden;
     subject.required = !subjectField.hidden;
     subjectLabel.textContent = isBankCertificate ? 'Valor' : (requiresBpin ? 'BPIN' : 'Asunto');
-    if (requiresBpin || isBankCertificate) {
+    valueHelp.hidden = !hasCertificateOption;
+    if (isBankCertificate) {
+        subject.setAttribute('inputmode', 'decimal');
+        subject.setAttribute('pattern', subject.dataset.copPattern);
+    } else if (requiresBpin) {
         subject.setAttribute('inputmode', 'numeric');
         subject.setAttribute('pattern', '[0-9]+');
     } else {
@@ -153,8 +173,45 @@ subject?.addEventListener('input', () => {
         subject.value = subject.value.replace(/[^0-9]/g, '');
     }
 });
+subject?.addEventListener('blur', () => {
+    if (subject.inputMode !== 'decimal' || !copPattern.test(subject.value)) return;
+
+    const [enteros, centavos] = subject.value.replaceAll('.', '').split(',');
+    const agrupado = enteros.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    subject.value = centavos === undefined ? agrupado : `${agrupado},${centavos}`;
+});
 contractReference?.addEventListener('input', () => {
     contractReference.value = contractReference.value.replace(/[^0-9]/g, '');
+});
+massFile?.addEventListener('change', async () => {
+    massReview?.abort();
+    const archivo = massFile.files[0];
+    massFileResult.hidden = !archivo;
+    if (!archivo) return;
+
+    const revision = new AbortController();
+    massReview = revision;
+    massFileResult.textContent = 'Validando plantilla…';
+    const datos = new FormData();
+    datos.set('codigo', massFile.form.elements.codigo.value);
+    datos.set('_token', massFile.form.elements._token.value);
+    datos.set('mass_file', archivo);
+    try {
+        const respuesta = await fetch(massFile.dataset.reviewUrl, {
+            method: 'POST',
+            body: datos,
+            headers: { Accept: 'application/json' },
+            signal: revision.signal,
+        });
+        const resultado = await respuesta.json();
+        if (revision.signal.aborted) return;
+
+        const errores = resultado.errores ?? resultado.errors?.mass_file ?? [];
+        const mensajes = respuesta.ok ? [`Personas válidas en la plantilla: ${resultado.personas}.`, ...errores] : errores;
+        massFileResult.textContent = mensajes.join(' ') || 'No se pudo validar la plantilla. Verifique que sea un archivo .xlsx de hasta 2 MB.';
+    } catch {
+        if (!revision.signal.aborted) massFileResult.textContent = 'No se pudo validar la plantilla. Intente de nuevo.';
+    }
 });
 updateProcedureFields();
 

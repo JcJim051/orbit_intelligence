@@ -69,7 +69,8 @@ class ViewBankRequest extends ViewRecord
         return Action::make('enviarAFirma')->label('Dar visto bueno y enviar a firma')
             ->modalDescription('Adjunte el documento generado para que Gerencia lo revise y lo firme.')
             ->modalSubmitActionLabel('Enviar a firma')
-            ->authorize(fn (): bool => $this->puedeAvanzar('enviarAFirma', BankRequestStatus::Aceptado))
+            ->authorize(fn (): bool => $this->getRecord()->status->permiteEnviarAFirma()
+                && (auth()->user()?->can('enviarAFirma', $this->getRecord()) ?? false))
             ->schema([FileUpload::make('archivo')->label('Documento con visto bueno')->required()->storeFiles(false)->maxSize(10240)
                 ->acceptedFileTypes([
                     'application/pdf', 'application/msword',
@@ -80,6 +81,30 @@ class ViewBankRequest extends ViewRecord
                 abort_unless($archivo instanceof UploadedFile, 422);
                 app(RadicacionBanco::class)->enviarAFirma($this->getRecord(), $this->actor(), $archivo);
                 $this->actualizarExpediente('Documento enviado a firma');
+            });
+    }
+
+    public function iniciarCorreccionAction(): Action
+    {
+        return Action::make('iniciarCorreccion')->label('Poner corrección en proceso')
+            ->authorize(fn (): bool => $this->puedeAvanzar('enviarAFirma', BankRequestStatus::CorreccionSolicitada))
+            ->requiresConfirmation()
+            ->action(function (): void {
+                app(RadicacionBanco::class)->iniciarCorreccion($this->getRecord(), $this->actor());
+                $this->actualizarExpediente('Corrección en proceso');
+            });
+    }
+
+    public function solicitarCorreccionAction(): Action
+    {
+        return Action::make('solicitarCorreccion')->label('Solicitar corrección')
+            ->authorize(fn (): bool => $this->puedeAvanzar('gestionarFirma', BankRequestStatus::EnFirma)
+                || $this->puedeAvanzar('gestionarFirma', BankRequestStatus::Firmado))
+            ->schema([Textarea::make('motivo')->label('Motivo de la corrección')->required()->minLength(10)->maxLength(2000)->rows(5)])
+            ->action(function (array $data): void {
+                app(RadicacionBanco::class)->devolverParaCorreccion($this->getRecord(), $this->actor(), trim($data['motivo']));
+                Notification::make()->title('Corrección enviada a Planeación')->success()->send();
+                $this->redirect(BankRequestResource::getUrl(parameters: ['dependencia' => 'firma']));
             });
     }
 

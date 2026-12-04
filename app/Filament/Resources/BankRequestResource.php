@@ -90,9 +90,9 @@ class BankRequestResource extends Resource
                             default => '—',
                         })
                     ->placeholder('—'),
-                TextColumn::make('subject')->label(fn (ListBankRequests $livewire): string => match ($livewire->activeTab) {
-                    'otros' => 'BPIN',
-                    'cps_new', 'cps_add', 'process' => 'Valor',
+                TextColumn::make('subject')->label(fn (ListBankRequests $livewire): string => match (true) {
+                    $livewire->activeTab === 'otros' => 'BPIN',
+                    isset(config('bank_requests.certificate_options')[$livewire->activeTab]) => 'Valor',
                     default => 'BPIN / Valor',
                 })->limit(40)->searchable(),
                 TextColumn::make('contract_reference')->label('Cédula')->searchable()
@@ -103,8 +103,9 @@ class BankRequestResource extends Resource
                 TextColumn::make('official_name')->label('Nombre')->searchable(),
                 TextColumn::make('status')->label('Estado')->badge()->formatStateUsing(fn (BankRequestStatus $state): string => $state->label())->color(fn (BankRequestStatus $state): string => match ($state) {
                     BankRequestStatus::Aceptado, BankRequestStatus::Radicado => 'success',
-                    BankRequestStatus::EnProceso, BankRequestStatus::EnFirma, BankRequestStatus::Firmado => 'warning',
-                    BankRequestStatus::Devuelto => 'danger',
+                    BankRequestStatus::EnProceso, BankRequestStatus::EnFirma, BankRequestStatus::Firmado,
+                    BankRequestStatus::CorreccionSolicitada, BankRequestStatus::EnCorreccion => 'warning',
+                    BankRequestStatus::Devuelto, BankRequestStatus::AnulacionSolicitada => 'danger',
                     BankRequestStatus::Recibido => 'info',
                 }),
                 TextColumn::make('created_at')->label('Radicado')->dateTime('d/m/Y H:i')->sortable(),

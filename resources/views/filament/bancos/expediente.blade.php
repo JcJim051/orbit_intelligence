@@ -3,17 +3,15 @@
     use App\Enums\BankRequestStatus;
 
     $formato = $solicitud->archivoActual(BankRequestFileKind::Formato);
-    $anexo = $solicitud->archivoActual(BankRequestFileKind::Anexo);
+    $anexo = $solicitud->archivoVigente(BankRequestFileKind::Anexo);
+    $personas = $solicitud->archivoActual(BankRequestFileKind::PersonasCps);
     $vistoBueno = $solicitud->archivoActual(BankRequestFileKind::VistoBueno);
-    $firmado = $solicitud->archivoActual(BankRequestFileKind::Firmado);
+    $firmado = $solicitud->archivoVigente(BankRequestFileKind::Firmado);
     $versionVigente = $formato?->version ?? $anexo?->version ?? 1;
-    $anexo = $anexo?->version === $versionVigente ? $anexo : null;
     $mostrarVersionesAnteriores = ! auth()->user()?->isInvestmentManager();
     if ($mostrarVersionesAnteriores) {
-        $anteriores = $solicitud->files
-            ->whereIn('kind', [BankRequestFileKind::Formato, BankRequestFileKind::Anexo])
-            ->sortBy('id')->groupBy('version')
-            ->reject(fn ($archivos, $version): bool => (int) $version === (int) $versionVigente);
+        $vigentes = collect([$formato, $anexo, $personas, $vistoBueno, $firmado])->filter()->pluck('id');
+        $anteriores = $solicitud->files->whereNotIn('id', $vigentes)->sortBy('id')->groupBy('version');
     }
     $eventos = $solicitud->events->sortBy('id');
     $estado = $solicitud->status instanceof BankRequestStatus ? $solicitud->status : BankRequestStatus::Recibido;
@@ -32,7 +30,9 @@
             @php $certificateOption = config('bank_requests.certificate_options')[$solicitud->contract_type] ?? null; @endphp
             <div><dt>Tipo de solicitud</dt><dd>{{ $certificateOption ?? match ($solicitud->contract_type) { 'cps' => 'CPS', 'other' => 'Otro', default => 'No registrado' } }}</dd></div>
             @if ($solicitud->contract_type !== 'process')
+            @unless ($personas)
                 <div><dt>{{ $certificateOption ? 'Cédula' : 'Referencia' }}</dt><dd>{{ $solicitud->contract_reference ?? 'No registrada' }}</dd></div>
+            @endunless
             @endif
         @endif
         <div><dt>Dependencia</dt><dd>{{ $solicitud->dependencia?->nombre ?? 'Sin dependencia' }}</dd></div>
@@ -49,6 +49,12 @@
                 <li>
                     <span>Formato · versión {{ $formato->version }}</span>
                     @include('filament.bancos.archivo-acciones', ['archivo' => $formato])
+                </li>
+            @endif
+            @if ($personas)
+                <li>
+                    <span>Plantilla de personas CPS</span>
+                    @include('filament.bancos.archivo-acciones', ['archivo' => $personas])
                 </li>
             @endif
             <li>
@@ -90,6 +96,15 @@
                 @case(BankRequestStatus::Radicado)
                     <p>El certificado está disponible en la consulta pública usando el número de seguimiento.</p>
                     @break
+                @case(BankRequestStatus::AnulacionSolicitada)
+                    <p>El enlace solicitó anular el trámite. Planeación puede revisar el motivo en el historial.</p>
+                    @break
+                @case(BankRequestStatus::CorreccionSolicitada)
+                    <p>Revise el motivo en el historial antes de iniciar la corrección.</p>
+                    @break
+                @case(BankRequestStatus::EnCorreccion)
+                    <p>Adjunte el documento corregido y envíelo nuevamente a Gerencia.</p>
+                    @break
             @endswitch
             @if ($vistoBueno || $firmado)
                 <ul>
@@ -101,16 +116,21 @@
                     @endforeach
                 </ul>
             @endif
-            @if ($estado === BankRequestStatus::Aceptado)
-                @can('enviarAFirma', $solicitud)
+            @can('enviarAFirma', $solicitud)
+                @if ($estado === BankRequestStatus::CorreccionSolicitada)
+                    <div class="banco-decisiones"><button type="button" class="es-proceso" wire:click="mountAction('iniciarCorreccion')">Poner corrección en proceso</button></div>
+                @elseif ($estado->permiteEnviarAFirma())
                     <div class="banco-decisiones"><button type="button" class="es-aceptar" wire:click="mountAction('enviarAFirma')">Dar visto bueno y enviar a firma</button></div>
-                @endcan
-            @endif
+                @endif
+            @endcan
             @can('gestionarFirma', $solicitud)
                 @if ($estado === BankRequestStatus::EnFirma)
                     <div class="banco-decisiones"><button type="button" class="es-aceptar" wire:click="mountAction('cargarFirmado')">Cargar certificado firmado</button></div>
                 @elseif ($estado === BankRequestStatus::Firmado)
                     <div class="banco-decisiones"><button type="button" class="es-aceptar" wire:click="mountAction('cargarFirmado')">Enviar certificado guardado</button></div>
+                @endif
+                @if (in_array($estado, [BankRequestStatus::EnFirma, BankRequestStatus::Firmado], true))
+                    <div class="banco-decisiones"><button type="button" class="es-devolver" wire:click="mountAction('solicitarCorreccion')">Solicitar corrección</button></div>
                 @endif
             @endcan
         </section>

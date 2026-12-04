@@ -65,6 +65,9 @@
                                 $requiresBpin = in_array(old('procedure_type'), $bpinProcedureTypes, true);
                                 $isBankCertificate = old('procedure_type') === 'bank_certificate';
                                 $certificateOptions = config('bank_requests.certificate_options');
+                                $massOptions = config('bank_requests.mass_certificate_options');
+                                $requiresMassFile = $isBankCertificate && in_array(old('contract_type'), $massOptions, true);
+                                $copPattern = config('bank_requests.cop_pattern');
                                 $requiresCedula = $isBankCertificate && in_array(old('contract_type'), ['cps_new', 'cps_add'], true);
                                 $hasCertificateOption = $isBankCertificate && in_array(old('contract_type'), array_keys($certificateOptions), true);
                             @endphp
@@ -85,7 +88,7 @@
                                     <select id="contract_type" name="contract_type" @required($isBankCertificate) @disabled(!$isBankCertificate) @error('contract_type') aria-invalid="true" aria-describedby="contract_type-error" @enderror>
                                         <option value="">Seleccione una opción</option>
                                         @foreach ($certificateOptions as $code => $label)
-                                            <option value="{{ $code }}" @selected(old('contract_type') === $code)>{{ $label }}</option>
+                                            <option value="{{ $code }}" @if(in_array($code, $massOptions, true)) data-requires-mass-file @endif @selected(old('contract_type') === $code)>{{ $label }}</option>
                                         @endforeach
                                     </select>
                                     @error('contract_type')<p class="field-error" id="contract_type-error">{{ $message }}</p>@enderror
@@ -95,19 +98,31 @@
                                     <input id="contract_reference" name="contract_reference" type="text" value="{{ old('contract_reference') }}" maxlength="150" inputmode="numeric" pattern="[0-9]+" @required($requiresCedula) @disabled(!$requiresCedula) @error('contract_reference') aria-describedby="contract_reference-error" aria-invalid="true" @enderror>
                                     @error('contract_reference')<p class="field-error" id="contract_reference-error">{{ $message }}</p>@enderror
                                 </div>
+                                <div class="field full" id="mass-file-field" @if (!$requiresMassFile) hidden @endif>
+                                    <label for="mass_file">Plantilla de Excel para ingresar cédulas <span aria-hidden="true">*</span></label>
+                                    <p><a class="bank-secondary-action" href="{{ route('banks.mass.template') }}">Descargar plantilla Excel</a></p>
+                                    <div class="bank-upload bank-upload-area">
+                                        <input id="mass_file" name="mass_file" type="file" accept=".xlsx" data-review-url="{{ route('banks.mass.review') }}" @required($requiresMassFile) @disabled(!$requiresMassFile) aria-describedby="mass-file-help mass-file-result @error('mass_file') mass-file-error @enderror" @error('mass_file') aria-invalid="true" @enderror>
+                                        <p id="mass-file-help">Diligencie Cédula y Nombre, una persona por fila. Archivo .xlsx de hasta 2 MB.</p>
+                                    </div>
+                                    <p id="mass-file-result" role="status" hidden></p>
+                                    @error('mass_file')<p class="field-error" id="mass-file-error">{{ $message }}</p>@enderror
+                                </div>
                                 <div class="field" id="subject-field" @if ($isBankCertificate && !$hasCertificateOption) hidden @endif>
                                     <label for="subject"><span id="subject-label">{{ $isBankCertificate ? 'Valor' : ($requiresBpin ? 'BPIN' : 'Asunto') }}</span> <span aria-hidden="true">*</span></label>
-                                    <input id="subject" name="subject" type="text" value="{{ old('subject') }}" maxlength="200" @if($requiresBpin || $isBankCertificate) inputmode="numeric" pattern="[0-9]+" @endif @required(!$isBankCertificate || $hasCertificateOption) @disabled($isBankCertificate && !$hasCertificateOption) @error('subject') aria-invalid="true" aria-describedby="subject-error" @enderror>
+                                    <input id="subject" name="subject" type="text" value="{{ old('subject') }}" maxlength="200" data-cop-pattern="{{ $copPattern }}" @if($isBankCertificate) inputmode="decimal" pattern="{{ $copPattern }}" @elseif($requiresBpin) inputmode="numeric" pattern="[0-9]+" @endif @required(!$isBankCertificate || $hasCertificateOption) @disabled($isBankCertificate && !$hasCertificateOption) aria-describedby="value-help @error('subject') subject-error @enderror" @error('subject') aria-invalid="true" @enderror>
+                                    <p id="value-help" @if (!$isBankCertificate || !$hasCertificateOption) hidden @endif>Pesos colombianos.</p>
                                     @error('subject')<p class="field-error" id="subject-error">{{ $message }}</p>@enderror
                                 </div>
                                 <div class="field">
-                                    <label for="official_name">Nombre del funcionario <span aria-hidden="true">*</span></label>
+                                    <label for="official_name">Nombre del enlace <span aria-hidden="true">*</span></label>
                                     <input id="official_name" name="official_name" type="text" value="{{ old('official_name') }}" maxlength="150" autocomplete="name" required @error('official_name') aria-invalid="true" aria-describedby="official_name-error" @enderror>
                                     @error('official_name')<p class="field-error" id="official_name-error">{{ $message }}</p>@enderror
                                 </div>
                                 <div class="field full">
-                                    <label for="email">Correo electrónico <span aria-hidden="true">*</span></label>
-                                    <input id="email" name="email" type="email" value="{{ old('email') }}" maxlength="254" autocomplete="email" required @error('email') aria-invalid="true" aria-describedby="email-error" @enderror>
+                                    <label for="email">Correo del enlace <span aria-hidden="true">*</span></label>
+                                    <input id="email" name="email" type="email" value="{{ old('email') }}" maxlength="254" autocomplete="email" required aria-describedby="email-help @error('email') email-error @enderror" @error('email') aria-invalid="true" @enderror>
+                                    <p id="email-help">Aquí recibirás las notificaciones de la solicitud y el número de seguimiento.</p>
                                     @error('email')<p class="field-error" id="email-error">{{ $message }}</p>@enderror
                                 </div>
                                 <div class="field full">

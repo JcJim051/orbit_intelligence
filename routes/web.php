@@ -113,10 +113,13 @@ use Illuminate\Support\Facades\Route;
 Route::get('/solicitud-banco', [PublicBankRequestController::class, 'create'])->name('banks.create');
 Route::post('/solicitud-banco/identificar', [PublicBankRequestController::class, 'identify'])->middleware('throttle:10,1')->name('banks.identify');
 Route::post('/solicitud-banco', [PublicBankRequestController::class, 'store'])->middleware('throttle:5,1')->name('banks.store');
+Route::get('/solicitud-banco/plantilla-cps', [PublicBankRequestController::class, 'descargarPlantilla'])->name('banks.mass.template');
+Route::post('/solicitud-banco/plantilla-cps/revisar', [PublicBankRequestController::class, 'revisarPlantilla'])->middleware('throttle:10,1')->name('banks.mass.review');
 Route::get('/solicitud-banco/consultar', [PublicBankRequestController::class, 'lookup'])->name('banks.status.create');
 Route::post('/solicitud-banco/consultar', [PublicBankRequestController::class, 'status'])->middleware('throttle:10,1')->name('banks.status');
 Route::get('/solicitud-banco/certificado/{numero}', [PublicBankRequestController::class, 'descargarCertificado'])->middleware('throttle:10,1')->name('banks.certificate.download');
 Route::post('/solicitud-banco/corregir', [PublicBankRequestController::class, 'correct'])->middleware('throttle:5,1')->name('banks.correct');
+Route::post('/solicitud-banco/solicitar-revision', [PublicBankRequestController::class, 'solicitarRevision'])->middleware('throttle:5,1')->name('banks.status.revision');
 Route::middleware(['auth', 'active'])->get('/bancos/archivos/{archivo}', BankRequestFileController::class)->name('banks.files.download');
 
 Route::get('/visores/{geoViewer:slug}/embed', GeoViewerEmbedController::class)

@@ -82,6 +82,7 @@ class ListBankRequests extends ListRecords
         return match ($this->dependenciaSeleccionada) {
             '' => 'Solicitudes de banco',
             'firma' => 'Pendientes de firma y radicación',
+            'revision' => 'Anulaciones y correcciones',
             'sin-dependencia' => 'Sin dependencia activa',
             default => $this->dependenciaActual->nombre,
         };
@@ -102,6 +103,7 @@ class ListBankRequests extends ListRecords
         return match ($this->dependenciaSeleccionada) {
             '' => $query->whereRaw('1 = 0'),
             'firma' => $this->pendientesFirma($query),
+            'revision' => $this->pendientesRevision($query),
             'sin-dependencia' => $this->sinDependenciaActiva($query),
             default => $query->where('dependencia_id', $this->dependenciaActual->getKey()),
         };
@@ -117,6 +119,17 @@ class ListBankRequests extends ListRecords
         abort_unless(auth()->user()?->isInvestmentManager(), 404);
 
         return $query->whereIn('status', [BankRequestStatus::EnFirma, BankRequestStatus::Firmado]);
+    }
+
+    private function pendientesRevision(Builder $query): Builder
+    {
+        abort_unless(auth()->user()?->isBankReviewer(), 404);
+
+        return $query->whereIn('status', [
+            BankRequestStatus::AnulacionSolicitada,
+            BankRequestStatus::CorreccionSolicitada,
+            BankRequestStatus::EnCorreccion,
+        ]);
     }
 
     private function sinDependenciaActiva(Builder $query): Builder
@@ -165,6 +178,10 @@ class ListBankRequests extends ListRecords
                 ->label(fn (): string => 'Pendientes de firma y radicación ('.$this->pendientesFirma(BankRequestResource::getEloquentQuery())->count().')')
                 ->url(BankRequestResource::getUrl(parameters: ['dependencia' => 'firma']))
                 ->visible(fn (): bool => $this->dependenciaSeleccionada === '' && (auth()->user()?->isInvestmentManager() ?? false)),
+            Action::make('pendientesRevision')
+                ->label(fn (): string => 'Anulaciones y correcciones ('.$this->pendientesRevision(BankRequestResource::getEloquentQuery())->count().')')
+                ->url(BankRequestResource::getUrl(parameters: ['dependencia' => 'revision']))
+                ->visible(fn (): bool => $this->dependenciaSeleccionada === '' && (auth()->user()?->isBankReviewer() ?? false)),
             Action::make('actualizar')->label('Actualizar')->icon(Heroicon::OutlinedArrowPath)
                 ->authorize(fn (): bool => auth()->user()?->puedeConsultarBancos() ?? false)
                 ->action(function (): void {

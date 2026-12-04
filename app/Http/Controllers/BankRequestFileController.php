@@ -15,6 +15,9 @@ class BankRequestFileController extends Controller
         $user = auth()->user();
         $solicitud = $archivo->bankRequest;
         abort_unless($user instanceof User && $solicitud && $user->can('view', $solicitud), 404);
+        if ($user->isInvestmentManager()) {
+            abort_unless($solicitud->archivoVigente($archivo->kind)?->is($archivo), 404);
+        }
         abort_unless(Storage::disk('local')->exists($archivo->file_path), 404);
 
         if ($request->boolean('inline')) {

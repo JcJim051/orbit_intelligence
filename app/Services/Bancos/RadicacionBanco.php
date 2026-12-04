@@ -61,9 +61,9 @@ class RadicacionBanco
         $dependencia->update(['codigo_radicacion' => $codigo]);
     }
 
-    public function radicar(Dependencia $dependencia, string $subject, string $officialName, string $email, UploadedFile $formato, ?UploadedFile $anexo, ?string $procedureType = null, ?string $contractType = null, ?string $contractReference = null): BankRequest
+    public function radicar(Dependencia $dependencia, string $subject, string $officialName, string $email, UploadedFile $formato, ?UploadedFile $anexo, ?string $procedureType = null, ?string $contractType = null, ?string $contractReference = null, ?UploadedFile $personas = null): BankRequest
     {
-        $solicitud = $this->guardarEnvio(null, $dependencia, $subject, $officialName, $email, $formato, $anexo, $procedureType, $contractType, $contractReference);
+        $solicitud = $this->guardarEnvio(null, $dependencia, $subject, $officialName, $email, $formato, $anexo, $procedureType, $contractType, $contractReference, $personas);
         $this->enviar(fn () => Mail::to($solicitud->email)->send(new SolicitudRecibida($solicitud)));
 
         return $solicitud;
@@ -126,7 +126,44 @@ class RadicacionBanco
 
     public function enviarAFirma(BankRequest $solicitud, User $revisor, UploadedFile $archivo): void
     {
-        $this->avanzarFirma($solicitud, $revisor, BankRequestStatus::Aceptado, BankRequestStatus::EnFirma, $archivo, BankRequestFileKind::VistoBueno);
+        abort_unless($solicitud->status->permiteEnviarAFirma(), 409);
+        $this->avanzarFirma($solicitud, $revisor, $solicitud->status, BankRequestStatus::EnFirma, $archivo, BankRequestFileKind::VistoBueno);
+    }
+
+    public function solicitarRevisionPublica(BankRequest $solicitud, BankRequestStatus $estado, string $motivo): void
+    {
+        DB::transaction(function () use ($solicitud, $estado, $motivo): void {
+            $actual = BankRequest::query()->lockForUpdate()->findOrFail($solicitud->id);
+            $permitido = match ($estado) {
+                BankRequestStatus::AnulacionSolicitada => $actual->status->permiteSolicitarAnulacion(),
+                BankRequestStatus::CorreccionSolicitada => $actual->status->permiteSolicitarCorreccion(),
+                default => false,
+            };
+            abort_unless($permitido, 409, 'La solicitud ya avanzó a otra etapa.');
+            $this->registrarEstado($actual, $estado, null, $motivo);
+        });
+    }
+
+    public function iniciarCorreccion(BankRequest $solicitud, User $revisor): void
+    {
+        DB::transaction(function () use ($solicitud, $revisor): void {
+            $actual = BankRequest::query()->lockForUpdate()->findOrFail($solicitud->id);
+            Gate::forUser($revisor)->authorize('enviarAFirma', $actual);
+            abort_unless($actual->status === BankRequestStatus::CorreccionSolicitada, 409);
+            $this->registrarEstado($actual, BankRequestStatus::EnCorreccion, $revisor, null);
+        });
+    }
+
+    public function devolverParaCorreccion(BankRequest $solicitud, User $gerente, string $motivo): void
+    {
+        Validator::make(['motivo' => trim($motivo)], ['motivo' => ['required', 'string', 'min:10', 'max:2000']])->validate();
+
+        DB::transaction(function () use ($solicitud, $gerente, $motivo): void {
+            $actual = BankRequest::query()->lockForUpdate()->findOrFail($solicitud->id);
+            Gate::forUser($gerente)->authorize('gestionarFirma', $actual);
+            abort_unless(in_array($actual->status, [BankRequestStatus::EnFirma, BankRequestStatus::Firmado], true), 409);
+            $this->registrarEstado($actual, BankRequestStatus::CorreccionSolicitada, $gerente, $motivo);
+        });
     }
 
     public function enviarCertificadoFirmado(BankRequest $solicitud, User $gerente, ?UploadedFile $archivo): void
@@ -156,7 +193,7 @@ class RadicacionBanco
                 Gate::forUser($actor)->authorize($hasta === BankRequestStatus::EnFirma ? 'enviarAFirma' : 'gestionarFirma', $bloqueada);
                 abort_unless($bloqueada->status === $desde, 409, 'La solicitud ya avanzó a otra etapa.');
 
-                if ($desde !== BankRequestStatus::Aceptado) {
+                if ($hasta === BankRequestStatus::Radicado) {
                     $requerido = $desde === BankRequestStatus::EnFirma ? BankRequestFileKind::VistoBueno : BankRequestFileKind::Firmado;
                     $previo = $bloqueada->archivoActual($requerido);
                     abort_unless($previo && Storage::disk('local')->exists($previo->file_path), 409, 'No está disponible el documento de la etapa anterior.');
@@ -170,7 +207,7 @@ class RadicacionBanco
                     $ruta = $archivo->store('bank-requests', 'local');
                     abort_unless(is_string($ruta), 503, 'No fue posible guardar el documento.');
                     $bloqueada->files()->create([
-                        'version' => 1,
+                        'version' => ((int) $bloqueada->files()->where('kind', $kind)->max('version')) + 1,
                         'kind' => $kind,
                         'file_path' => $ruta,
                         'original_filename' => $archivo->getClientOriginalName(),
@@ -193,37 +230,30 @@ class RadicacionBanco
         }
     }
 
-    private function registrarEstado(BankRequest $solicitud, BankRequestStatus $estado, User $actor, ?string $observacion): void
+    private function registrarEstado(BankRequest $solicitud, BankRequestStatus $estado, ?User $actor, ?string $observacion): void
     {
         $anterior = $solicitud->status;
         $solicitud->update(['status' => $estado]);
         $solicitud->events()->create([
-            'user_id' => $actor->id,
+            'user_id' => $actor?->id,
             'from_status' => $anterior,
             'to_status' => $estado,
             'observation' => $observacion,
         ]);
     }
 
-    private function guardarEnvio(?BankRequest $existente, Dependencia $dependencia, string $subject, string $officialName, string $email, UploadedFile $formato, ?UploadedFile $anexo, ?string $procedureType = null, ?string $contractType = null, ?string $contractReference = null): BankRequest
+    private function guardarEnvio(?BankRequest $existente, Dependencia $dependencia, string $subject, string $officialName, string $email, UploadedFile $formato, ?UploadedFile $anexo, ?string $procedureType = null, ?string $contractType = null, ?string $contractReference = null, ?UploadedFile $personas = null): BankRequest
     {
         $rutas = [];
 
         try {
-            return DB::transaction(function () use ($existente, $dependencia, $subject, $officialName, $email, $formato, $anexo, $procedureType, $contractType, $contractReference, &$rutas): BankRequest {
+            return DB::transaction(function () use ($existente, $dependencia, $subject, $officialName, $email, $formato, $anexo, $procedureType, $contractType, $contractReference, $personas, &$rutas): BankRequest {
                 $version = $existente instanceof BankRequest
                     ? ((int) $existente->files()->max('version')) + 1
                     : 1;
                 $rutaFormato = $formato->store('bank-requests', 'local');
                 abort_unless(is_string($rutaFormato), 503, 'No fue posible guardar el archivo. Intente nuevamente.');
                 $rutas[] = $rutaFormato;
-
-                $rutaAnexo = null;
-                if ($anexo instanceof UploadedFile) {
-                    $rutaAnexo = $anexo->store('bank-requests', 'local');
-                    abort_unless(is_string($rutaAnexo), 503, 'No fue posible guardar el anexo. Intente nuevamente.');
-                    $rutas[] = $rutaAnexo;
-                }
 
                 if ($existente instanceof BankRequest) {
                     $solicitud = BankRequest::query()->lockForUpdate()->findOrFail($existente->id);
@@ -274,14 +304,20 @@ class RadicacionBanco
                     'file_size' => $formato->getSize(),
                 ]);
 
-                if ($anexo instanceof UploadedFile && is_string($rutaAnexo)) {
+                foreach ([BankRequestFileKind::Anexo->value => $anexo, BankRequestFileKind::PersonasCps->value => $personas] as $tipo => $archivo) {
+                    if (! $archivo instanceof UploadedFile) {
+                        continue;
+                    }
+                    $ruta = $archivo->store('bank-requests', 'local');
+                    abort_unless(is_string($ruta), 503, 'No fue posible guardar el archivo adjunto. Intente nuevamente.');
+                    $rutas[] = $ruta;
                     $solicitud->files()->create([
                         'version' => $version,
-                        'kind' => BankRequestFileKind::Anexo,
-                        'file_path' => $rutaAnexo,
-                        'original_filename' => $anexo->getClientOriginalName(),
-                        'file_mime_type' => $anexo->getMimeType(),
-                        'file_size' => $anexo->getSize(),
+                        'kind' => $tipo,
+                        'file_path' => $ruta,
+                        'original_filename' => $archivo->getClientOriginalName(),
+                        'file_mime_type' => $archivo->getMimeType(),
+                        'file_size' => $archivo->getSize(),
                     ]);
                 }
 

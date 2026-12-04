@@ -70,6 +70,34 @@
                     <p><strong>Estado actual:</strong> {{ $result['status'] }}</p>
                 </div>
             </div>
+            @if ($result['puede_solicitar_anulacion'] || $result['puede_solicitar_correccion'])
+            <div class="bank-revision-actions">
+            @foreach (['anulacion' => 'Anulación de solicitud', 'correccion' => 'Corrección de Banco'] as $accion => $etiqueta)
+                @if ($result['puede_solicitar_'.$accion])
+                    <button class="request-button" type="button" data-open-bank-dialog="revision-{{ $accion }}" aria-haspopup="dialog">{{ $etiqueta }}</button>
+                    <dialog class="bank-revision-dialog" id="revision-{{ $accion }}" aria-labelledby="titulo-{{ $accion }}" @if (session('bank_revision_accion') === $accion) data-reopen-bank-dialog @endif>
+                        <h3 id="titulo-{{ $accion }}">{{ $etiqueta }}</h3>
+                        <form method="POST" action="{{ route('banks.status.revision') }}">
+                            @csrf
+                            <input type="hidden" name="numero_seguimiento" value="{{ $result['reference'] }}">
+                            <input type="hidden" name="accion" value="{{ $accion }}">
+                            <div class="field">
+                                <label for="motivo-{{ $accion }}">Descripción del motivo <span aria-hidden="true">*</span></label>
+                                <textarea id="motivo-{{ $accion }}" name="motivo" rows="4" minlength="10" maxlength="2000" required autofocus>{{ old('accion') === $accion ? old('motivo') : '' }}</textarea>
+                                @if (session('bank_revision_accion') === $accion)
+                                    @error('motivo', 'revision')<p class="field-error" role="alert">{{ $message }}</p>@enderror
+                                @endif
+                            </div>
+                            <div class="bank-revision-buttons">
+                                <button class="bank-secondary-action" type="button" data-close-bank-dialog>Cancelar</button>
+                                <button class="request-button" type="submit">Enviar a Planeación</button>
+                            </div>
+                        </form>
+                    </dialog>
+                @endif
+            @endforeach
+            </div>
+            @endif
             @if ($result['certificado_disponible'])
                 <div class="bank-correction">
                     <h3>Certificado firmado</h3>

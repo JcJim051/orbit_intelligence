@@ -11,6 +11,9 @@ enum BankRequestStatus: string
     case EnFirma = 'en_firma';
     case Firmado = 'firmado';
     case Radicado = 'radicado';
+    case AnulacionSolicitada = 'anulacion_solicitada';
+    case CorreccionSolicitada = 'correccion_solicitada';
+    case EnCorreccion = 'en_correccion';
 
     /** @return list<self> */
     public static function estadosVisiblesParaGerencia(): array
@@ -28,11 +31,30 @@ enum BankRequestStatus: string
             self::EnFirma => 'Pendiente de firma',
             self::Firmado => 'Firmado, pendiente de radicación',
             self::Radicado => 'Radicado',
+            self::AnulacionSolicitada => 'Anulación solicitada',
+            self::CorreccionSolicitada => 'Corrección solicitada',
+            self::EnCorreccion => 'En proceso de corrección',
         };
     }
 
     public function permiteDecisionInicial(): bool
     {
         return in_array($this, [self::Recibido, self::EnProceso, self::Devuelto], true);
+    }
+
+    public function permiteSolicitarAnulacion(): bool
+    {
+        return ! in_array($this, [self::Radicado, self::AnulacionSolicitada], true);
+    }
+
+    public function permiteSolicitarCorreccion(): bool
+    {
+        return $this->permiteSolicitarAnulacion()
+            && ! in_array($this, [self::CorreccionSolicitada, self::EnCorreccion], true);
+    }
+
+    public function permiteEnviarAFirma(): bool
+    {
+        return in_array($this, [self::Aceptado, self::EnCorreccion], true);
     }
 }

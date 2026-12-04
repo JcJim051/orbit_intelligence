@@ -66,4 +66,21 @@ class BankRequest extends Model
             ->orderByDesc('id')
             ->first();
     }
+
+    public function archivoVigente(BankRequestFileKind $kind): ?BankRequestFile
+    {
+        if ($kind === BankRequestFileKind::Firmado && ! in_array($this->status, [BankRequestStatus::Firmado, BankRequestStatus::Radicado], true)) {
+            return null;
+        }
+
+        $archivo = $this->archivoActual($kind);
+        if ($kind === BankRequestFileKind::Anexo && $archivo) {
+            $formato = $this->archivoActual(BankRequestFileKind::Formato);
+            if ($formato && $archivo->version !== $formato->version) {
+                return null;
+            }
+        }
+
+        return $archivo;
+    }
 }

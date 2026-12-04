@@ -16,6 +16,8 @@ use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use OpenSpout\Common\Entity\Row;
+use OpenSpout\Writer\XLSX\Writer;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
@@ -49,7 +51,8 @@ class BankRequestTest extends TestCase
 
         $this->get(route('banks.create'))->assertOk()
             ->assertSee('Secretaría de Educación')
-            ->assertDontSee('name="secretariat"', false)->assertSee('Tipo de trámite')->assertSee('Asunto')->assertSee('Nombre del funcionario')->assertSee('Correo electrónico')
+            ->assertDontSee('name="secretariat"', false)->assertSee('Tipo de trámite')->assertSee('Asunto')->assertSee('Nombre del enlace')->assertSee('Correo del enlace')
+            ->assertSee('Solicitud de certificado del Banco de Programas y Proyectos')
             ->assertSee('name="bank_file"', false)
             ->assertSee('name="annex_file"', false)
             ->assertSeeInOrder(['Anulaciones', 'Liberaciones', 'Adiciones']);
@@ -165,7 +168,7 @@ class BankRequestTest extends TestCase
             'codigo' => 'EDU-2026', 'procedure_type' => 'bank_certificate', 'contract_type' => 'process', 'contract_reference' => '123456', 'subject' => str_repeat('1', 201),
             'official_name' => 'Prueba', 'email' => 'prueba@example.com',
             'bank_file' => UploadedFile::fake()->create('banco.pdf', 10, 'application/pdf'),
-        ])->assertSessionHasErrors(['subject' => 'El valor no puede superar los 200 dígitos.']);
+        ])->assertSessionHasErrors(['subject' => 'El valor no puede superar los 200 caracteres.']);
         $this->assertDatabaseCount('bank_requests', 0);
     }
 
@@ -405,7 +408,7 @@ class BankRequestTest extends TestCase
         if ($option === 'process') {
             $this->assertMatchesRegularExpression('/id="contract-reference-field"\s+hidden/', $response->getContent());
         }
-        $this->assertMatchesRegularExpression('/<input id="subject"[^>]*inputmode="numeric"[^>]*pattern="\[0-9\]\+"/', $response->getContent());
+        $this->assertMatchesRegularExpression('/<input id="subject"[^>]*inputmode="decimal"/', $response->getContent());
     }
 
     #[TestWith(['cps_new'])]
@@ -420,7 +423,7 @@ class BankRequestTest extends TestCase
             'contract_type' => $option, 'contract_reference' => '123456',
             'subject' => '100ABC', 'official_name' => 'Prueba', 'email' => 'prueba@example.com',
             'bank_file' => UploadedFile::fake()->create('banco.pdf', 10, 'application/pdf'),
-        ])->assertSessionHasErrors(['subject' => 'El valor debe contener únicamente dígitos.']);
+        ])->assertSessionHasErrors(['subject' => 'Ingrese un valor en pesos como 1.250.000,50.']);
 
         $this->assertDatabaseCount('bank_requests', 0);
     }
@@ -428,7 +431,7 @@ class BankRequestTest extends TestCase
     #[TestWith(['cps_new', null, 'contract_reference', 'Ingrese la cédula.'])]
     #[TestWith(['cps_add', null, 'contract_reference', 'Ingrese la cédula.'])]
     #[TestWith([null, '123456', 'contract_type', 'Seleccione el tipo de solicitud.'])]
-    #[TestWith(['other', '123456', 'contract_type', 'Seleccione CPS Nuevo, CPS Adición o Proceso.'])]
+    #[TestWith(['other', '123456', 'contract_type', 'Seleccione un tipo de solicitud del listado.'])]
     #[TestWith(['cps_new', '123ABC', 'contract_reference', 'La cédula debe contener únicamente dígitos.'])]
     public function test_bank_certificate_rejects_invalid_contract_details(?string $type, ?string $reference, string $field, string $message): void
     {
@@ -484,6 +487,90 @@ class BankRequestTest extends TestCase
             'codigo_radicacion' => $codigo,
             'activo' => true,
         ]);
+    }
+
+    public function test_mass_template_can_be_downloaded_as_xlsx(): void
+    {
+        $response = $this->get(route('banks.mass.template'))->assertDownload('plantilla-cps-masivo.xlsx');
+
+        $this->assertStringStartsWith('PK', $response->streamedContent());
+    }
+
+    #[TestWith(['cps_add_m'])]
+    #[TestWith(['cps_new_m'])]
+    public function test_mass_certificates_accept_one_total_and_keep_the_excel_private(string $option): void
+    {
+        Storage::fake('local');
+        Mail::fake();
+        $this->dependencia();
+        $this->withSession(['bank_codigo' => 'EDU-2026', '_old_input' => [
+            'procedure_type' => 'bank_certificate', 'contract_type' => $option,
+        ]])->get(route('banks.create'))->assertOk()
+            ->assertSee('Descargar plantilla Excel')
+            ->assertSee('CPS Adición en masivo')
+            ->assertSee('CPS Nuevo en masivo');
+
+        $filas = [['00123456', 'Ana Pérez']];
+        foreach (range(1, 31) as $numero) {
+            $filas[] = [(string) (20000000 + $numero), "Persona {$numero}"];
+        }
+        $this->postJson(route('banks.mass.review'), ['codigo' => 'EDU-2026', 'mass_file' => $this->plantillaPersonas($filas)])
+            ->assertOk()->assertExactJson(['personas' => 32, 'errores' => []]);
+
+        $this->post(route('banks.store'), [
+            'codigo' => 'EDU-2026', 'procedure_type' => 'bank_certificate', 'contract_type' => $option,
+            'subject' => '1.250.000,50', 'official_name' => 'Enlace', 'email' => 'enlace@example.test',
+            'bank_file' => UploadedFile::fake()->createWithContent('banco.pdf', "%PDF-1.4\nDatos\n%%EOF"),
+            'mass_file' => $this->plantillaPersonas($filas),
+        ])->assertRedirectToRoute('banks.create')->assertSessionHasNoErrors();
+
+        $solicitud = BankRequest::sole();
+        $this->assertSame('1250000.50', $solicitud->subject);
+        $this->assertNull($solicitud->contract_reference);
+        $archivo = $solicitud->archivoActual(BankRequestFileKind::PersonasCps);
+        Storage::disk('local')->assertExists($archivo->file_path);
+        $this->get(route('banks.files.download', $archivo))->assertRedirectToRoute('login');
+        $this->post(route('banks.status'), ['lookup' => $solicitud->numero_seguimiento]);
+        $this->get(route('banks.status.create'))->assertDontSee('personas.xlsx')->assertDontSee('00123456');
+    }
+
+    public function test_mass_spreadsheet_reports_row_errors_and_blocks_submission(): void
+    {
+        $this->dependencia();
+        $filas = [['00123456', 'Ana Pérez'], ['00123456', 'Duplicada'], ['ABC', 'Cédula inválida'], ['20000001', '']];
+        $this->postJson(route('banks.mass.review'), ['codigo' => 'EDU-2026', 'mass_file' => $this->plantillaPersonas($filas)])
+            ->assertOk()->assertExactJson(['personas' => 1, 'errores' => [
+                'Fila 3: la cédula está repetida.',
+                'Fila 4: ingrese una cédula válida.',
+                'Fila 5: ingrese el nombre (máximo 150 caracteres).',
+            ]]);
+
+        $this->post(route('banks.store'), [
+            'codigo' => 'EDU-2026', 'procedure_type' => 'bank_certificate', 'contract_type' => 'cps_new_m',
+            'subject' => '100,50', 'official_name' => 'Enlace', 'email' => 'enlace@example.test',
+            'bank_file' => UploadedFile::fake()->createWithContent('banco.pdf', "%PDF-1.4\nDatos\n%%EOF"),
+            'mass_file' => $this->plantillaPersonas($filas),
+        ])->assertSessionHasErrors(['mass_file' => 'Fila 3: la cédula está repetida.']);
+        $this->assertDatabaseCount('bank_requests', 0);
+    }
+
+    /** @param list<array{string, string}> $filas */
+    private function plantillaPersonas(array $filas): UploadedFile
+    {
+        $ruta = tempnam(sys_get_temp_dir(), 'bancos-xlsx-');
+        try {
+            $writer = new Writer;
+            $writer->openToFile($ruta);
+            $writer->addRow(Row::fromValues(['Cédula', 'Nombre']));
+            foreach ($filas as $fila) {
+                $writer->addRow(Row::fromValues($fila));
+            }
+            $writer->close();
+
+            return UploadedFile::fake()->createWithContent('personas.xlsx', file_get_contents($ruta));
+        } finally {
+            unlink($ruta);
+        }
     }
 
     public function test_returning_to_status_starts_a_new_empty_lookup(): void

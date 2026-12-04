@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Services\Bancos\PlantillaCpsMasivo;
 use App\Services\Bancos\RadicacionBanco;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -21,11 +22,20 @@ class StoreBankRequest extends FormRequest
             'procedure_type' => ['required', 'string', Rule::in(array_keys(config('bank_requests.procedure_types')))],
             'contract_type' => ['exclude_unless:procedure_type,bank_certificate', 'required', 'string', Rule::in(array_keys(config('bank_requests.certificate_options')))],
             'contract_reference' => ['exclude_unless:procedure_type,bank_certificate', 'exclude_unless:contract_type,cps_new,cps_add', 'required', 'string', 'max:150', 'regex:/\A[0-9]+\z/'],
+            'mass_file' => [
+                'exclude_unless:procedure_type,bank_certificate',
+                'exclude_unless:contract_type,'.implode(',', config('bank_requests.mass_certificate_options')),
+                ...PlantillaCpsMasivo::REGLAS,
+            ],
             'subject' => [
                 'required',
                 'string',
                 'max:200',
-                ...($this->isBankCertificate() || $this->requiresBpin() ? ['regex:/\A[0-9]+\z/'] : []),
+                ...match (true) {
+                    $this->isBankCertificate() => ['regex:/\A'.config('bank_requests.cop_pattern').'\z/'],
+                    $this->requiresBpin() => ['regex:/\A[0-9]+\z/'],
+                    default => [],
+                },
             ],
             'official_name' => ['required', 'string', 'max:150'],
             'email' => ['required', 'email', 'max:254'],
@@ -45,6 +55,13 @@ class StoreBankRequest extends FormRequest
             if ($dependencia === null) {
                 $validator->errors()->add('codigo', 'No encontramos una dependencia activa con ese código. Verifique e intente de nuevo.');
             }
+
+            $archivo = $validator->validated()['mass_file'] ?? null;
+            if ($archivo) {
+                foreach (app(PlantillaCpsMasivo::class)->revisar($archivo)['errores'] as $error) {
+                    $validator->errors()->add('mass_file', $error);
+                }
+            }
         });
     }
 
@@ -56,7 +73,10 @@ class StoreBankRequest extends FormRequest
             'procedure_type.required' => 'Seleccione el tipo de trámite.',
             'procedure_type.in' => 'Seleccione uno de los tipos de trámite del listado.',
             'contract_type.required' => 'Seleccione el tipo de solicitud.',
-            'contract_type.in' => 'Seleccione CPS Nuevo, CPS Adición o Proceso.',
+            'contract_type.in' => 'Seleccione un tipo de solicitud del listado.',
+            'mass_file.required' => 'Adjunte la plantilla Excel de personas.',
+            'mass_file.extensions' => 'La plantilla debe ser un archivo .xlsx.',
+            'mass_file.max' => 'La plantilla no puede superar los 2 MB.',
             'contract_reference.required' => 'Ingrese la cédula.',
             'contract_reference.string' => 'Ingrese la cédula como texto numérico.',
             'contract_reference.max' => 'La cédula no puede superar los 150 dígitos.',
@@ -67,14 +87,14 @@ class StoreBankRequest extends FormRequest
                 default => 'Ingrese el asunto de la solicitud.',
             },
             'subject.max' => match (true) {
-                $this->isBankCertificate() => 'El valor no puede superar los 200 dígitos.',
+                $this->isBankCertificate() => 'El valor no puede superar los 200 caracteres.',
                 $this->requiresBpin() => 'El BPIN no puede superar los 200 dígitos.',
                 default => 'El asunto no puede superar los 200 caracteres.',
             },
-            'subject.regex' => $this->isBankCertificate() ? 'El valor debe contener únicamente dígitos.' : 'El BPIN debe contener únicamente dígitos.',
-            'official_name.required' => 'Ingrese el nombre del funcionario.',
-            'official_name.max' => 'El nombre del funcionario no puede superar los 150 caracteres.',
-            'email.required' => 'Ingrese el correo electrónico.',
+            'subject.regex' => $this->isBankCertificate() ? 'Ingrese un valor en pesos como 1.250.000,50.' : 'El BPIN debe contener únicamente dígitos.',
+            'official_name.required' => 'Ingrese el nombre del enlace.',
+            'official_name.max' => 'El nombre del enlace no puede superar los 150 caracteres.',
+            'email.required' => 'Ingrese el correo del enlace.',
             'email.email' => 'Ingrese un correo electrónico válido.',
             'email.max' => 'El correo electrónico no puede superar los 254 caracteres.',
             ...BankDocumentRules::messages('bank_file', 'el formato'),

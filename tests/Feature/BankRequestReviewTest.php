@@ -153,6 +153,85 @@ class BankRequestReviewTest extends TestCase
             ->assertDontSee('0012345678');
     }
 
+    public function test_public_cancellation_requires_the_matching_lookup_and_creates_a_pending_review(): void
+    {
+        $dependencia = Dependencia::factory()->create();
+        $solicitud = $this->solicitud($dependencia, 'BP-2026-ANULAR');
+        $revisor = $this->revisor($dependencia);
+        $datos = ['numero_seguimiento' => $solicitud->numero_seguimiento, 'accion' => 'anulacion', 'motivo' => 'La solicitud se registró por duplicado.'];
+
+        $this->get(route('banks.status.create'))->assertDontSee('Anulación de solicitud')->assertDontSee('Corrección de Banco');
+        $this->post(route('banks.status.revision'), $datos)->assertNotFound();
+        $this->post(route('banks.status'), ['lookup' => $solicitud->numero_seguimiento]);
+        $this->get(route('banks.status.create'))->assertSee('Anulación de solicitud')->assertSee('Corrección de Banco')
+            ->assertSee('data-open-bank-dialog="revision-anulacion"', false)
+            ->assertSee('data-open-bank-dialog="revision-correccion"', false)
+            ->assertSee('<dialog', false);
+        $this->post(route('banks.status.revision'), [...$datos, 'motivo' => ''])->assertSessionHasErrorsIn('revision', 'motivo');
+        $this->get(route('banks.status.create'))->assertSee('data-reopen-bank-dialog', false);
+        $this->post(route('banks.status.revision'), $datos)->assertRedirectToRoute('banks.status.create');
+        $this->assertSame(BankRequestStatus::AnulacionSolicitada, $solicitud->refresh()->status);
+        $this->post(route('banks.status.revision'), $datos)->assertConflict();
+
+        $this->actingAs($revisor)->get('/gestion/solicitudes-banco?dependencia=revision')
+            ->assertOk()->assertSee($solicitud->numero_seguimiento);
+        $this->get(BankRequestResource::getUrl('view', ['record' => $solicitud]))
+            ->assertOk()->assertSee($datos['motivo']);
+    }
+
+    public function test_correction_round_trips_keep_only_the_current_document_visible_to_management(): void
+    {
+        Storage::fake('local');
+        Mail::fake();
+        $dependencia = Dependencia::factory()->create();
+        $solicitud = $this->solicitud($dependencia, 'BP-2026-CORREGIR');
+        $revisor = $this->revisor($dependencia);
+        $gerente = User::factory()->create(['role' => UserRole::InvestmentManager]);
+        $detalle = BankRequestResource::getUrl('view', ['record' => $solicitud]);
+        $campoPdf = fn (string $nombre): array => [
+            'archivo' => UploadedFile::fake()->createWithContent($nombre, "%PDF-1.4\nDocumento de prueba\n%%EOF"),
+        ];
+
+        $this->post(route('banks.status'), ['lookup' => $solicitud->numero_seguimiento]);
+        $this->post(route('banks.status.revision'), [
+            'numero_seguimiento' => $solicitud->numero_seguimiento, 'accion' => 'correccion',
+            'motivo' => 'El nombre de la persona debe corregirse.',
+        ])->assertRedirectToRoute('banks.status.create');
+        $this->assertSame(BankRequestStatus::CorreccionSolicitada, $solicitud->refresh()->status);
+
+        Livewire::actingAs($revisor)->test(ViewBankRequest::class, ['record' => $solicitud->id])
+            ->assertSee('El nombre de la persona debe corregirse.')
+            ->callAction('iniciarCorreccion')->assertHasNoActionErrors()
+            ->callAction('enviarAFirma', data: $campoPdf('primera-revision.pdf'))->assertHasNoActionErrors();
+        $anterior = $solicitud->archivoActual(BankRequestFileKind::VistoBueno);
+        $this->assertSame(BankRequestStatus::EnFirma, $solicitud->refresh()->status);
+
+        Livewire::actingAs($gerente)->test(ViewBankRequest::class, ['record' => $solicitud->id])
+            ->callAction('solicitarCorreccion', data: ['motivo' => 'Falta ajustar la descripción del trámite.'])
+            ->assertHasNoActionErrors()
+            ->assertRedirect(BankRequestResource::getUrl(parameters: ['dependencia' => 'firma']));
+        $this->assertSame(BankRequestStatus::CorreccionSolicitada, $solicitud->refresh()->status);
+
+        Livewire::actingAs($revisor)->test(ViewBankRequest::class, ['record' => $solicitud->id])
+            ->assertSee('Falta ajustar la descripción del trámite.')
+            ->callAction('iniciarCorreccion')->assertHasNoActionErrors()
+            ->callAction('enviarAFirma', data: $campoPdf('segunda-revision.pdf'))->assertHasNoActionErrors();
+        $this->assertSame(2, $solicitud->archivoActual(BankRequestFileKind::VistoBueno)->version);
+        $this->actingAs($revisor)->get($detalle)->assertSee('primera-revision.pdf')->assertSee('segunda-revision.pdf');
+        $this->actingAs($gerente)->get($detalle)->assertSee('segunda-revision.pdf')->assertDontSee('primera-revision.pdf');
+        $this->get(route('banks.files.download', $anterior))->assertNotFound();
+        Livewire::actingAs($gerente)->test(ViewBankRequest::class, ['record' => $solicitud->id])
+            ->callAction('cargarFirmado', data: $campoPdf('firmado.pdf'))->assertHasNoActionErrors();
+        $this->assertSame(BankRequestStatus::Radicado, $solicitud->refresh()->status);
+        $this->post(route('banks.status'), ['lookup' => $solicitud->numero_seguimiento])->assertRedirectToRoute('banks.status.create');
+        $this->get(route('banks.status.create'))->assertDontSee('Anulación de solicitud')->assertDontSee('Corrección de Banco')
+            ->assertSee('Descargar certificado firmado');
+        $this->post(route('banks.status.revision'), [
+            'numero_seguimiento' => $solicitud->numero_seguimiento, 'accion' => 'correccion',
+            'motivo' => 'Ya no se puede corregir la solicitud.',
+        ])->assertConflict();
+    }
+
     public function test_certificate_is_available_only_after_management_signs_and_files_it(): void
     {
         Mail::fake();

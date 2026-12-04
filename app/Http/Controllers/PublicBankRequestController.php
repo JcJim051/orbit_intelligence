@@ -8,11 +8,14 @@ use App\Http\Requests\CorrectBankRequest;
 use App\Http\Requests\StoreBankRequest;
 use App\Mail\Bancos\ResumenPorCorreo;
 use App\Models\BankRequest;
+use App\Services\Bancos\PlantillaCpsMasivo;
 use App\Services\Bancos\RadicacionBanco;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -67,9 +70,14 @@ class PublicBankRequestController extends Controller
         $dependencia = $this->radicacion->identificar((string) $request->validated('codigo'));
         abort_unless($dependencia, 422);
 
+        $subject = $request->validated('subject');
+        if ($request->validated('procedure_type') === 'bank_certificate') {
+            $subject = str_replace(['.', ','], ['', '.'], $subject);
+        }
+
         $solicitud = $this->radicacion->radicar(
             $dependencia,
-            $request->validated('subject'),
+            $subject,
             $request->validated('official_name'),
             $request->validated('email'),
             $request->file('bank_file'),
@@ -77,11 +85,27 @@ class PublicBankRequestController extends Controller
             $request->validated('procedure_type'),
             $request->validated('contract_type'),
             $request->validated('contract_reference'),
+            $request->validated('mass_file'),
         );
 
         $request->session()->forget('bank_codigo');
 
         return to_route('banks.create')->with('bank_request_reference', $solicitud->numero_seguimiento);
+    }
+
+    public function descargarPlantilla(PlantillaCpsMasivo $plantilla): StreamedResponse
+    {
+        return response()->streamDownload($plantilla->descargar(...), 'plantilla-cps-masivo.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    public function revisarPlantilla(Request $request, PlantillaCpsMasivo $plantilla): JsonResponse
+    {
+        $datos = $request->validate(['codigo' => ['required', 'string', 'max:20'], 'mass_file' => PlantillaCpsMasivo::REGLAS]);
+        abort_unless($this->radicacion->identificar($datos['codigo']), 422, 'El código de la dependencia no es válido.');
+
+        return response()->json($plantilla->revisar($datos['mass_file']));
     }
 
     public function lookup(Request $request): View
@@ -200,6 +224,37 @@ class PublicBankRequestController extends Controller
         return to_route('banks.status.create');
     }
 
+    public function solicitarRevision(Request $request): RedirectResponse
+    {
+        $numero = $request->session()->get('bank_consulta_numero');
+        abort_unless(is_string($numero) && $numero === $request->input('numero_seguimiento'), 404);
+
+        $request->session()->flash('bank_mostrar_resultado', true);
+        $validacion = Validator::make($request->only('accion', 'motivo'), [
+            'accion' => ['required', 'in:anulacion,correccion'],
+            'motivo' => ['required', 'string', 'min:10', 'max:2000'],
+        ], [
+            'motivo.required' => 'Escriba el motivo de la solicitud.',
+            'motivo.min' => 'El motivo debe tener al menos 10 caracteres.',
+            'motivo.max' => 'El motivo no puede superar los 2.000 caracteres.',
+        ]);
+        if ($validacion->fails()) {
+            return to_route('banks.status.create')
+                ->with('bank_revision_accion', $request->input('accion'))
+                ->withInput($request->only('accion', 'motivo'))
+                ->withErrors($validacion, 'revision');
+        }
+
+        $datos = $validacion->validated();
+        $solicitud = BankRequest::query()->where('numero_seguimiento', $numero)->firstOrFail();
+        $estado = $datos['accion'] === 'anulacion'
+            ? BankRequestStatus::AnulacionSolicitada
+            : BankRequestStatus::CorreccionSolicitada;
+        $this->radicacion->solicitarRevisionPublica($solicitud, $estado, $datos['motivo']);
+
+        return to_route('banks.status.create')->with('bank_status_notice', 'El motivo fue enviado a Planeación para revisión.');
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -225,6 +280,8 @@ class PublicBankRequestController extends Controller
             'file_size' => round(($formato->file_size ?? $solicitud->file_size) / 1024 / 1024, 2),
             'received_at' => $solicitud->created_at->timezone(config('app.timezone'))->format('d/m/Y, H:i'),
             'can_correct' => $solicitud->status === BankRequestStatus::Devuelto,
+            'puede_solicitar_anulacion' => $solicitud->status->permiteSolicitarAnulacion(),
+            'puede_solicitar_correccion' => $solicitud->status->permiteSolicitarCorreccion(),
             'certificado_disponible' => $solicitud->status === BankRequestStatus::Radicado
                 && $solicitud->files->contains('kind', BankRequestFileKind::Firmado),
             'observacion' => $solicitud->status === BankRequestStatus::Devuelto ? $observacion : null,
