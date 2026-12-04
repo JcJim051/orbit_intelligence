@@ -103,6 +103,11 @@
                     <h3>Certificado firmado</h3>
                     <a class="request-button" href="{{ route('banks.certificate.download', ['numero' => $result['reference']]) }}">Descargar certificado firmado</a>
                 </div>
+            @elseif ($result['certificado_suspendido'])
+                <div class="bank-correction">
+                    <h3>Certificado firmado</h3>
+                    <p>La descarga está suspendida mientras se revisa la solicitud de anulación o corrección.</p>
+                </div>
             @endif
             @if ($result['can_correct'])
                 <form class="bank-correction" method="POST" action="{{ route('banks.correct') }}" enctype="multipart/form-data">

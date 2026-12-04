@@ -224,12 +224,43 @@ class BankRequestReviewTest extends TestCase
             ->callAction('cargarFirmado', data: $campoPdf('firmado.pdf'))->assertHasNoActionErrors();
         $this->assertSame(BankRequestStatus::Radicado, $solicitud->refresh()->status);
         $this->post(route('banks.status'), ['lookup' => $solicitud->numero_seguimiento])->assertRedirectToRoute('banks.status.create');
-        $this->get(route('banks.status.create'))->assertDontSee('Anulación de solicitud')->assertDontSee('Corrección de Banco')
+        $this->get(route('banks.status.create'))->assertSee('Anulación de solicitud')->assertSee('Corrección de Banco')
             ->assertSee('Descargar certificado firmado');
+    }
+
+    #[TestWith(['anulacion', BankRequestStatus::AnulacionSolicitada])]
+    #[TestWith(['correccion', BankRequestStatus::CorreccionSolicitada])]
+    public function test_public_revision_of_filed_certificate_suspends_its_download(string $accion, BankRequestStatus $estado): void
+    {
+        Storage::fake('local');
+        $dependencia = Dependencia::factory()->create();
+        $revisor = $this->revisor($dependencia);
+        $solicitud = BankRequest::factory()->create(['dependencia_id' => $dependencia->id, 'status' => BankRequestStatus::Radicado]);
+        $solicitud->events()->create(['from_status' => BankRequestStatus::EnFirma, 'to_status' => BankRequestStatus::Radicado]);
+        $archivo = $solicitud->files()->create([
+            'kind' => BankRequestFileKind::Firmado,
+            'version' => 1,
+            'file_path' => 'bank-requests/certificado-anterior.pdf',
+            'original_filename' => 'certificado-anterior.pdf',
+            'file_mime_type' => 'application/pdf',
+            'file_size' => 32,
+        ]);
+        Storage::disk('local')->put($archivo->file_path, "%PDF-1.4\nCertificado\n%%EOF");
+        $consulta = route('banks.status.create');
+        $descarga = route('banks.certificate.download', ['numero' => $solicitud->numero_seguimiento]);
+
+        $this->post(route('banks.status'), ['lookup' => $solicitud->numero_seguimiento]);
+        $this->get($consulta)->assertSee('Anulación de solicitud')->assertSee('Corrección de Banco')
+            ->assertSee('Descargar certificado firmado');
+        $this->get($descarga)->assertDownload('certificado-anterior.pdf');
         $this->post(route('banks.status.revision'), [
-            'numero_seguimiento' => $solicitud->numero_seguimiento, 'accion' => 'correccion',
-            'motivo' => 'Ya no se puede corregir la solicitud.',
-        ])->assertConflict();
+            'numero_seguimiento' => $solicitud->numero_seguimiento, 'accion' => $accion,
+            'motivo' => 'Se encontró un error después de la radicación.',
+        ])->assertRedirectToRoute('banks.status.create');
+        $this->assertSame($estado, $solicitud->refresh()->status);
+        $this->get($consulta)->assertSee('La descarga está suspendida')->assertDontSee('Descargar certificado firmado');
+        $this->get($descarga)->assertNotFound();
+        $this->actingAs($revisor)->get(route('banks.files.download', $archivo))->assertDownload('certificado-anterior.pdf');
     }
 
     public function test_certificate_is_available_only_after_management_signs_and_files_it(): void

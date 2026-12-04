@@ -44,7 +44,7 @@ enum BankRequestStatus: string
 
     public function permiteSolicitarAnulacion(): bool
     {
-        return ! in_array($this, [self::Radicado, self::AnulacionSolicitada], true);
+        return $this !== self::AnulacionSolicitada;
     }
 
     public function permiteSolicitarCorreccion(): bool

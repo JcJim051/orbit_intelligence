@@ -284,6 +284,8 @@ class PublicBankRequestController extends Controller
             'puede_solicitar_correccion' => $solicitud->status->permiteSolicitarCorreccion(),
             'certificado_disponible' => $solicitud->status === BankRequestStatus::Radicado
                 && $solicitud->files->contains('kind', BankRequestFileKind::Firmado),
+            'certificado_suspendido' => $solicitud->status !== BankRequestStatus::Radicado
+                && $solicitud->events->contains('to_status', BankRequestStatus::Radicado),
             'observacion' => $solicitud->status === BankRequestStatus::Devuelto ? $observacion : null,
             'historial' => $solicitud->events->sortBy('id')->map(fn ($evento): array => [
                 'estado' => $evento->to_status->label(),
