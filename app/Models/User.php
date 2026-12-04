@@ -187,7 +187,7 @@ class User extends Authenticatable implements FilamentUser
 
     public function puedeRevisarBancos(): bool
     {
-        return $this->veTodosLosBancos() || $this->isBankReviewer();
+        return $this->veTodosLosBancos() || $this->hasDedicatedBankRole();
     }
 
     public function puedeAdministrarEnlacesBanco(): bool

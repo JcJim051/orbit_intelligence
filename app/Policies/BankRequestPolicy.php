@@ -19,12 +19,8 @@ class BankRequestPolicy
             return false;
         }
 
-        if ($user->isInvestmentManager()) {
-            return in_array($bankRequest->status, BankRequestStatus::estadosVisiblesParaGerencia(), true);
-        }
-
         if ($user->veTodosLosBancos()) {
-            return true;
+            return in_array($bankRequest->status, BankRequestStatus::estadosVisiblesParaGerencia(), true);
         }
 
         return $bankRequest->dependencia_id !== null
@@ -33,7 +29,7 @@ class BankRequestPolicy
 
     public function delete(User $user, BankRequest $bankRequest): bool
     {
-        return $user->active && ($user->isAdmin() || ($user->isInvestmentManager() && $this->view($user, $bankRequest)));
+        return $user->active && $user->veTodosLosBancos() && $this->view($user, $bankRequest);
     }
 
     public function deleteAny(User $user): bool
@@ -48,7 +44,7 @@ class BankRequestPolicy
 
     public function enviarAFirma(User $user, BankRequest $bankRequest): bool
     {
-        return $user->active && $user->isBankReviewer() && $this->update($user, $bankRequest);
+        return $user->active && $user->hasDedicatedBankRole() && $this->update($user, $bankRequest);
     }
 
     public function gestionarFirma(User $user, BankRequest $bankRequest): bool

@@ -692,6 +692,59 @@ class BankRequestReviewTest extends TestCase
         $this->get('/gestion')->assertOk()->assertDontSee('data-bank-table-loading', false);
     }
 
+    #[TestWith(['investment_manager'])]
+    #[TestWith(['admin'])]
+    public function test_management_only_sees_requests_after_the_liaison_approval(string $role): void
+    {
+        $dependency = Dependencia::factory()->create();
+        $user = User::factory()->create(['role' => UserRole::from($role)]);
+        $requests = collect(BankRequestStatus::cases())->map(fn (BankRequestStatus $status): BankRequest => BankRequest::factory()->create([
+            'dependencia_id' => $dependency->id, 'status' => $status,
+        ]));
+        $visible = $requests->filter(fn (BankRequest $request): bool => in_array($request->status, [BankRequestStatus::EnFirma, BankRequestStatus::Firmado, BankRequestStatus::Radicado], true));
+        $hidden = $requests->diff($visible);
+
+        $this->actingAs($user)->get('/gestion/solicitudes-banco')->assertOk()->assertSee('3 solicitudes');
+        Livewire::actingAs($user)->test(ListBankRequests::class, ['dependenciaSeleccionada' => (string) $dependency->id])
+            ->assertCanSeeTableRecords($visible)->assertCanNotSeeTableRecords($hidden);
+        foreach ($requests as $request) {
+            $allowed = $visible->contains('id', $request->id);
+            $this->assertSame($allowed, Gate::forUser($user)->allows('view', $request));
+            $this->assertSame($allowed, Gate::forUser($user)->allows('delete', $request));
+            $response = $this->get('/gestion/solicitudes-banco/'.$request->id);
+            if ($allowed) {
+                $response->assertOk();
+            } else {
+                $response->assertNotFound();
+            }
+        }
+        $this->get('/gestion/solicitudes-banco?search='.urlencode($hidden->first()->numero_seguimiento))
+            ->assertOk()->assertSee('No se encontraron solicitudes con ese criterio.');
+    }
+
+    #[TestWith(['investment_manager'])]
+    #[TestWith(['admin'])]
+    public function test_management_cannot_download_request_files_before_the_liaison_approval(string $role): void
+    {
+        Storage::fake('local');
+        $user = User::factory()->create(['role' => UserRole::from($role)]);
+        $dependency = Dependencia::factory()->create();
+        $request = BankRequest::factory()->create(['dependencia_id' => $dependency->id]);
+        $file = $request->files()->create([
+            'kind' => BankRequestFileKind::Formato, 'version' => 1,
+            'file_path' => 'bank-requests/formato-privado.pdf',
+            'original_filename' => 'formato-privado.pdf',
+            'file_mime_type' => 'application/pdf', 'file_size' => 20,
+        ]);
+        Storage::disk('local')->put($file->file_path, "%PDF-1.4\nDocumento\n%%EOF");
+        $url = route('banks.files.download', $file);
+        $this->actingAs($user)->get($url)->assertNotFound();
+        $request->update(['status' => BankRequestStatus::Aceptado]);
+        $this->get($url)->assertNotFound();
+        $request->update(['status' => BankRequestStatus::EnFirma]);
+        $this->get($url)->assertDownload('formato-privado.pdf');
+    }
+
     private function revisor(Dependencia $dependencia): User
     {
         $revisor = User::factory()->create(['role' => UserRole::BankReviewer]);

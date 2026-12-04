@@ -57,7 +57,7 @@ enum UserRole: string
             self::GoalTracking => 'Diligencia y envía el seguimiento de las dependencias asignadas.',
             self::InformationReviewer => 'Revisa fichas y series de indicadores territoriales, y actúa como Revisor ODS sobre las tareas asignadas.',
             self::Webmaster => 'Administra la publicación, orden y tableros del catálogo público sin modificar fichas ni series.',
-            self::BankFollowup => 'Consulta las solicitudes de banco de las dependencias asignadas, sin cambiar estados ni eliminar registros.',
+            self::BankFollowup => 'Revisa las solicitudes de banco de sus dependencias, cambia estados y da el visto bueno sin eliminar registros.',
             self::BankReviewer => 'Revisa los formatos de banco de las dependencias asignadas y no administra el resto de la plataforma.',
         };
     }
@@ -135,14 +135,11 @@ enum UserRole: string
                 'Administrar visibilidad, etiqueta, orden, destacado y tablero.',
                 'Consultar sincronizaciones sin modificar fichas ni series.',
             ],
-            self::BankFollowup => [
-                'Consultar las solicitudes de banco de las dependencias asignadas.',
-                'No cambia estados, elimina solicitudes ni administra otros módulos.',
-            ],
-            self::BankReviewer => [
+            self::BankReviewer, self::BankFollowup => [
                 'Consultar las solicitudes de banco de las dependencias asignadas.',
                 'Marcar cada solicitud en proceso, devuelta o aceptada.',
-                'No administra usuarios, códigos de radicación ni otros módulos.',
+                'Dar visto bueno y enviar el documento a firma de Gerencia.',
+                'No elimina solicitudes ni administra usuarios, códigos de radicación u otros módulos.',
             ],
         };
     }
