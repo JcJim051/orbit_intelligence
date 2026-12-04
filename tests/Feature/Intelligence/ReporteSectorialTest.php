@@ -257,6 +257,47 @@ class ReporteSectorialTest extends TestCase
         $this->assertSame('500.00', $linea->pagos);
     }
 
+    public function test_turismo_importa_excel_jerarquico_con_bpin_en_fila_padre_y_fuente_en_fila_hija(): void
+    {
+        $seguimiento = Seguimiento::factory()->create(['vigencia' => 2026, 'mes' => 11, 'created_by' => $this->admin->id]);
+        $turismo = Dependencia::factory()->create(['codigo' => 'INST. TURISMO', 'nombre' => 'INSTITUTO DE TURISMO DEL META']);
+        $proTurismo = FuenteFinanciacion::factory()->create([
+            'codigo' => '06',
+            'nombre' => 'Estampilla Pro-turismo',
+        ]);
+        $archivo = $this->xlsxMetas([
+            ['INSTITUTO DE TURISMO DEL META'],
+            ['EJECUCION PRESUPUESTAL CON CDP A NOV 30/26'],
+            [],
+            [],
+            ['Codigo', 'Seccion', 'Denominacion del rubro presupuestal', 'Fuente INT', 'Apropiacion Inicial', 'Adiciones', 'Reducciones', 'Creditos', 'Contra credito', 'Apropiacion Definitiva', 'Valor CDP Neto', 'Saldo disponible', 'Compromisos ant', 'Compromisos periodo', 'Acumulado Compromisos', 'Defin.- Comprom', 'Obligaciones ant', 'Obligaciones periodo', 'Acumulado Obligaciones', 'Pagos anteriores', 'Pago mes', 'Pagos acumulados'],
+            ['2.03.35.02.200.001', '', 'BPIN 2024005500241 FORTALECIMIENTO DEL TURISMO COMUNITARIO Y AGROTURISMO EN EL DEPARTAMENTO DEL META', '', 750000000, 57631000, 0, 0, -28958000, 778673000, 747927000, 30746000, 715491000, 32436000, 747927000, 30746000, 702491000, 11880000, 714371000, 702491000, 11880000, 714371000],
+            ['2.03.35.02.200.001.02.03.08', '', 'servicios prestados a las empresas y servicios de produccion', '06', 750000000, 57631000, 0, 0, -28958000, 778673000, 747927000, 30746000, 715491000, 32436000, 747927000, 30746000, 702491000, 11880000, 714371000, 702491000, 11880000, 714371000],
+        ], 'turismo_noviembre_2026.xlsx');
+
+        $this->actingAs($this->admin)
+            ->post(route('intelligence.reporte-mensual.pasivas.store', $seguimiento), [
+                'entidad_origen' => 'turismo',
+                'archivo' => $archivo,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $carga = PasivaCarga::query()->sole();
+        $this->assertSame('turismo', $carga->entidad_origen);
+        $this->assertSame(1, $carga->lineas_total);
+        $this->assertSame(1, $carga->lineas_inversion);
+        $this->assertSame(0, $carga->lineas_pendientes);
+        $this->assertTecho($seguimiento, '2024005500241', $proTurismo, $turismo, 778673000);
+
+        $linea = PasivaLinea::query()->withoutGlobalScopes()->sole();
+        $this->assertSame('06', $linea->codigo_fuente);
+        $this->assertSame('747927000.00', $linea->cdp);
+        $this->assertSame('747927000.00', $linea->compromisos);
+        $this->assertSame('714371000.00', $linea->obligaciones);
+        $this->assertSame('714371000.00', $linea->pagos);
+    }
+
     public function test_recargar_la_pasiva_recalcula_los_techos_y_deja_historial(): void
     {
         $seguimiento = $this->seguimientoConPasiva();

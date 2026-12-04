@@ -131,7 +131,9 @@ class ImportadorPasiva
             $rubro = $partes['rubro'];
             $codigoFuente = isset($partes['fuente']) && $partes['fuente'] !== '' ? mb_strtoupper($partes['fuente']) : null;
             $segmentos = count(explode('.', rtrim($rubro, '.')));
-            $esInversion = str_starts_with($rubro, '2.3');
+            // Las descentralizadas pueden exportar el clasificador con ceros a la izquierda
+            // (por ejemplo, Turismo usa 2.03 en lugar de 2.3).
+            $esInversion = preg_match('/^2\.0*3(?:\.|$)/', $rubro) === 1;
 
             if (! $esInversion || $segmentos < 6) {
                 $proyectoActual = null;
