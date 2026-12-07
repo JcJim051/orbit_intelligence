@@ -220,3 +220,18 @@ procedureType?.addEventListener('change', () => {
         ? procedureType.selectedOptions[0].textContent.trim()
         : 'Seleccione el servicio que necesita solicitar.';
 });
+
+// Keep consultation methods separate without reloading the page.
+document.querySelectorAll('[data-lookup-mode]').forEach((button) => {
+    button.addEventListener('click', () => {
+        const mode = button.dataset.lookupMode;
+        document.querySelectorAll('[data-lookup-mode]').forEach((option) => {
+            option.setAttribute('aria-pressed', String(option === button));
+        });
+        document.querySelectorAll('[data-lookup-panel]').forEach((panel) => {
+            panel.hidden = panel.dataset.lookupPanel !== mode;
+        });
+        document.querySelector('#lookup-errors')?.remove();
+        document.querySelector(`#lookup-panel-${mode} input[name="lookup"]`)?.focus();
+    });
+});

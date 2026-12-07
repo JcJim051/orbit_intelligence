@@ -108,7 +108,7 @@ class BankRequestResource extends Resource
                     BankRequestStatus::Devuelto, BankRequestStatus::AnulacionSolicitada => 'danger',
                     BankRequestStatus::Recibido => 'info',
                 }),
-                TextColumn::make('created_at')->label('Radicado')->dateTime('d/m/Y H:i')->sortable(),
+                TextColumn::make('fecha_radicacion')->label('Radicado')->state(fn (BankRequest $record) => $record->fechaRadicacionEfectiva())->date('d/m/Y')->sortable(),
                 TextColumn::make('numero_seguimiento')->label('Número de seguimiento')->searchable()->sortable(),
             ])
             ->filters([

@@ -5,6 +5,8 @@ Recibimos el formato de **{{ $solicitud->secretariat }}**.
 
 Su número de seguimiento es **{{ $solicitud->numero_seguimiento }}**.
 
+Fecha de radicación: **{{ $solicitud->fechaRadicacionEfectiva()?->format('d/m/Y') }}**.
+
 <x-mail::button :url="route('banks.status.create')">
 Consultar estado
 </x-mail::button>

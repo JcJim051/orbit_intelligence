@@ -85,6 +85,10 @@ class AdminPanelProvider extends PanelProvider
                 fn () => view('filament.bancos.requests-poll'),
                 scopes: [ListBankRequests::class],
             )
+            ->renderHook(PanelsRenderHook::PAGE_START,
+                fn () => view('filament.bancos.receiving-schedule'),
+                scopes: [ListBankRequests::class],
+            )
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('filament.application-assets'))
             ->renderHook(PanelsRenderHook::BODY_START, fn () => view('filament.navigation-defaults'))
             ->renderHook(PanelsRenderHook::TOPBAR_START, fn () => view('filament.institucional.barra'))

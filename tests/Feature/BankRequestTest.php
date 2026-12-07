@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\Bancos\RadicacionBanco;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use OpenSpout\Common\Entity\Row;
@@ -29,6 +30,7 @@ class BankRequestTest extends TestCase
     {
         parent::setUp();
         $this->withoutVite();
+        $this->travelTo(Carbon::parse('2026-12-07 10:00:00', 'America/Bogota'));
     }
 
     public function test_request_page_starts_by_asking_for_the_dependency_code(): void
@@ -77,7 +79,7 @@ class BankRequestTest extends TestCase
     public function test_status_has_a_separate_public_page(): void
     {
         $this->get(route('banks.status.create'))->assertOk()
-            ->assertSee('Número de seguimiento o correo electrónico')
+            ->assertSee('Por radicado')->assertSee('Por dependencia')->assertDontSee('Por correo')->assertDontSee('bank-lookup-icon')
             ->assertDontSee('Volver a solicitar banco');
     }
 

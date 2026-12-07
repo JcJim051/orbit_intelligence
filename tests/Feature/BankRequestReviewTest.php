@@ -22,6 +22,7 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
@@ -38,6 +39,7 @@ class BankRequestReviewTest extends TestCase
     {
         parent::setUp();
         $this->withoutVite();
+        $this->travelTo(Carbon::parse('2026-12-07 10:00:00', 'America/Bogota'));
         Filament::setCurrentPanel(Filament::getPanel('management'));
     }
 

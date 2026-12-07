@@ -3,25 +3,91 @@
 @section('content')
 <div class="wrap bank-consult-page">
     <div class="bank-page-heading">
-        <p>Escriba el número de seguimiento para ver el estado. Si escribe el correo, el estado se envía a esa bandeja y no se muestra en esta pantalla.</p>
+        <h1 id="status-title">Consulte su trámite</h1>
+        <p>Elija cómo quiere consultar. Cada opción le permite encontrar la información que necesita.</p>
     </div>
     <section class="bank-status status-page" id="consultar-estado" aria-labelledby="status-title">
-        <h1 id="status-title" class="visually-hidden">Consultar estado</h1>
+        @php
+            $lookupMode = old('lookup_mode', request('modo', 'radicado'));
+            $lookupMode = in_array($lookupMode, ['radicado', 'dependencia'], true) ? $lookupMode : 'radicado';
+            $lookupOptions = [
+                'radicado' => ['title' => 'Por radicado', 'description' => 'Abra el detalle de una solicitud.', 'label' => 'Número de radicado o seguimiento', 'placeholder' => 'Ej. BP-2026-ABC234', 'button' => 'Ver trámite', 'help' => 'Ingrese el número de seguimiento que recibió al enviar su solicitud.'],
+                'dependencia' => ['title' => 'Por dependencia', 'description' => 'Vea todas sus solicitudes.', 'label' => 'Código de la dependencia', 'placeholder' => 'Ej. 3-SECRE-AMB', 'button' => 'Ver solicitudes', 'help' => 'Use el código entregado por Planeación. El listado aparece de la solicitud más reciente a la más antigua.'],
+            ];
+        @endphp
+        <div class="bank-lookup-options" role="group" aria-label="Forma de consulta">
+            @foreach ($lookupOptions as $mode => $option)
+                <button type="button" class="bank-lookup-option" data-lookup-mode="{{ $mode }}" aria-pressed="{{ $lookupMode === $mode ? 'true' : 'false' }}" aria-controls="lookup-panel-{{ $mode }}">
+                    <span><strong>{{ $option['title'] }}</strong><small>{{ $option['description'] }}</small></span>
+                </button>
+            @endforeach
+        </div>
         @if ($errors->lookup->any())
             <div class="bank-errors" role="alert" id="lookup-errors" tabindex="-1"><button type="button" class="error-dismiss" data-dismiss-error aria-label="Cerrar mensaje de error"><span aria-hidden="true">×</span></button><ul>@foreach ($errors->lookup->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
         @endif
         @if (session('bank_status_notice'))
             <div class="bank-success" role="status"><p>{{ session('bank_status_notice') }}</p></div>
         @endif
-        <form class="lookup-form lookup-single" method="POST" action="{{ route('banks.status') }}">
-            @csrf
-            <label for="lookup">Número de seguimiento o correo electrónico
-                <input id="lookup" name="lookup" type="text" placeholder="Número de seguimiento o correo" value="{{ old('lookup') }}" required maxlength="254" autocomplete="off" aria-describedby="lookup-help @if($errors->lookup->has('lookup')) lookup-errors @endif" @if($errors->lookup->has('lookup')) aria-invalid="true" @endif>
-            </label>
-            <button class="request-button" type="submit">Consultar <span aria-hidden="true">→</span></button>
-        </form>
-        <p id="lookup-help" class="bank-lookup-hint">Con el número verá esta solicitud. Con el correo, el estado llega a esa bandeja.</p>
+        @foreach ($lookupOptions as $mode => $option)
+            <div id="lookup-panel-{{ $mode }}" class="bank-lookup-panel" data-lookup-panel="{{ $mode }}" @if ($lookupMode !== $mode) hidden @endif>
+                <form class="lookup-form lookup-single" method="POST" action="{{ route('banks.status') }}">
+                    @csrf
+                    <input type="hidden" name="lookup_mode" value="{{ $mode }}">
+                    <label for="lookup-{{ $mode }}">{{ $option['label'] }}
+                        <input id="lookup-{{ $mode }}" name="lookup" type="text" placeholder="{{ $option['placeholder'] }}" value="{{ $lookupMode === $mode ? old('lookup') : '' }}" required maxlength="254" autocomplete="off" aria-describedby="lookup-help-{{ $mode }} @if($errors->lookup->has('lookup') && $lookupMode === $mode) lookup-errors @endif" @if($errors->lookup->has('lookup') && $lookupMode === $mode) aria-invalid="true" @endif>
+                    </label>
+                    <button class="request-button" type="submit">{{ $option['button'] }} <span aria-hidden="true">→</span></button>
+                </form>
+                <p id="lookup-help-{{ $mode }}" class="bank-lookup-hint">{{ $option['help'] }}</p>
+            </div>
+        @endforeach
+        <noscript><p class="bank-lookup-fallback">Consultar: <a href="{{ route('banks.status.create', ['modo' => 'radicado']) }}">Por radicado</a> · <a href="{{ route('banks.status.create', ['modo' => 'dependencia']) }}">Por dependencia</a></p></noscript>
     </section>
+    @if ($solicitudes)
+        <div class="bank-results-heading"><h2>Solicitudes de {{ $dependencia->nombre }}</h2><span>{{ $solicitudes->total() }} {{ $solicitudes->total() === 1 ? 'solicitud encontrada' : 'solicitudes encontradas' }}</span></div>
+        <div class="bank-dependency-results">
+            @forelse ($solicitudes as $solicitud)
+                <article class="bank-request-summary">
+                    <div>
+                        <h3>{{ $solicitud->numero_seguimiento }}</h3>
+                        <p>{{ config('bank_requests.procedure_types.'.$solicitud->procedure_type, 'Trámite de banco') }}</p>
+                        <p>Recibida: {{ $solicitud->created_at->timezone('America/Bogota')->format('d/m/Y, H:i') }} · Fecha de radicación: {{ $solicitud->fechaRadicacionEfectiva()?->format('d/m/Y') }}</p>
+                    </div>
+                    <span class="result-status result-status-{{ $solicitud->status->value }}">{{ $solicitud->status->label() }}</span>
+                    <form method="POST" action="{{ route('banks.status') }}">
+                        @csrf
+                        <input type="hidden" name="lookup" value="{{ $solicitud->numero_seguimiento }}">
+                        <button type="submit" class="bank-secondary-action" aria-label="Ver solicitud {{ $solicitud->numero_seguimiento }}">Ver <span aria-hidden="true">→</span></button>
+                    </form>
+                </article>
+            @empty
+                <p class="bank-empty-results" role="status">Esta dependencia aún no tiene solicitudes registradas.</p>
+            @endforelse
+        </div>
+        @if ($solicitudes->hasPages())
+            <nav class="bank-results-pagination" aria-label="Páginas de solicitudes">
+                @if ($solicitudes->currentPage() > 1)
+                    <form method="POST" action="{{ route('banks.status') }}">
+                        @csrf
+                        <input type="hidden" name="lookup_mode" value="dependencia">
+                        <input type="hidden" name="lookup" value="{{ $dependencia->codigo_radicacion }}">
+                        <input type="hidden" name="page" value="{{ $solicitudes->currentPage() - 1 }}">
+                        <button type="submit" class="bank-secondary-action">Anterior</button>
+                    </form>
+                @endif
+                <span>Página {{ $solicitudes->currentPage() }} de {{ $solicitudes->lastPage() }}</span>
+                @if ($solicitudes->hasMorePages())
+                    <form method="POST" action="{{ route('banks.status') }}">
+                        @csrf
+                        <input type="hidden" name="lookup_mode" value="dependencia">
+                        <input type="hidden" name="lookup" value="{{ $dependencia->codigo_radicacion }}">
+                        <input type="hidden" name="page" value="{{ $solicitudes->currentPage() + 1 }}">
+                        <button type="submit" class="bank-secondary-action">Siguiente</button>
+                    </form>
+                @endif
+            </nav>
+        @endif
+    @endif
     @if ($resultado)
         <div class="bank-results-heading"><h2>Resultados de la consulta</h2><span>1 solicitud encontrada</span></div>
         @php($result = $resultado)
@@ -30,7 +96,8 @@
                 <div>
                     <p class="result-label">Número de seguimiento</p>
                     <h2 id="result-reference" class="reference">{{ $result['reference'] }}</h2>
-                    <p>{{ $result['secretariat'] }} · Recibido el {{ $result['received_at'] }}</p>
+                    <p>{{ $result['secretariat'] }} · Recibido el {{ $result['received_at'] }} (hora de Colombia)</p>
+                    <p><strong>Fecha de radicación:</strong> {{ $result['filing_date'] }}</p>
                 </div>
                 <span class="result-status result-status-{{ $result['status_value'] }}">{{ $result['status'] }}</span>
             </header>

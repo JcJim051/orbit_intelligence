@@ -8,6 +8,7 @@ use App\Http\Requests\CorrectBankRequest;
 use App\Http\Requests\StoreBankRequest;
 use App\Mail\Bancos\ResumenPorCorreo;
 use App\Models\BankRequest;
+use App\Services\Bancos\HorarioRecepcionBanco;
 use App\Services\Bancos\PlantillaCpsMasivo;
 use App\Services\Bancos\RadicacionBanco;
 use Illuminate\Http\JsonResponse;
@@ -38,6 +39,7 @@ class PublicBankRequestController extends Controller
         $dependencia = is_string($codigo) ? $this->radicacion->identificar($codigo) : null;
 
         return view('banks.create', [
+            'recepcion' => app(HorarioRecepcionBanco::class)->estado(),
             'procedureTypes' => config('bank_requests.procedure_types'),
             'dependencia' => $dependencia,
             'codigo' => $dependencia ? $this->radicacion->normalizarCodigo((string) $codigo) : null,
@@ -90,7 +92,8 @@ class PublicBankRequestController extends Controller
 
         $request->session()->forget('bank_codigo');
 
-        return to_route('banks.create')->with('bank_request_reference', $solicitud->numero_seguimiento);
+        return to_route('banks.create')->with('bank_request_reference', $solicitud->numero_seguimiento)
+            ->with('bank_filing_date', $solicitud->fechaRadicacionEfectiva()?->format('d/m/Y'));
     }
 
     public function descargarPlantilla(PlantillaCpsMasivo $plantilla): StreamedResponse
@@ -128,18 +131,28 @@ class PublicBankRequestController extends Controller
             }
         }
 
-        return view('banks.status', ['resultado' => $resultado]);
+        $codigo = $request->session()->pull('bank_consulta_dependencia');
+        $pagina = (int) $request->session()->pull('bank_consulta_pagina', 1);
+        $dependencia = is_string($codigo) ? $this->radicacion->identificar($codigo) : null;
+        $solicitudes = $dependencia ? BankRequest::query()
+            ->where('dependencia_id', $dependencia->id)
+            ->orderByDesc('created_at')->orderByDesc('id')
+            ->paginate(15, ['*'], 'page', $pagina) : null;
+
+        return view('banks.status', compact('resultado', 'dependencia', 'solicitudes'));
     }
 
     public function status(Request $request): RedirectResponse
     {
         $validated = $request->validateWithBag('lookup', [
             'lookup' => ['required', 'string', 'max:254'],
+            'page' => ['sometimes', 'integer', 'min:1', 'max:100000'],
         ], [
-            'lookup.required' => 'Ingrese el número de seguimiento o su correo electrónico.',
+            'lookup.required' => 'Ingrese el radicado, el código de dependencia o su correo electrónico.',
             'lookup.max' => 'El dato de consulta no puede superar los 254 caracteres.',
         ]);
 
+        $request->session()->forget(['bank_consulta_numero', 'bank_consulta_dependencia', 'bank_consulta_pagina', 'bank_mostrar_resultado']);
         $lookup = trim($validated['lookup']);
 
         if (filter_var($lookup, FILTER_VALIDATE_EMAIL)) {
@@ -170,17 +183,23 @@ class PublicBankRequestController extends Controller
             ->first();
 
         if ($solicitud === null) {
-            $request->session()->forget('bank_consulta_numero');
+            $dependencia = $this->radicacion->identificar($lookup);
+            if ($dependencia) {
+                return to_route('banks.status.create')
+                    ->with('bank_consulta_dependencia', $dependencia->codigo_radicacion)
+                    ->with('bank_consulta_pagina', (int) ($validated['page'] ?? 1))
+                    ->withInput($request->only('lookup', 'lookup_mode'));
+            }
 
             return to_route('banks.status.create')->withErrors([
-                'lookup' => 'No encontramos una solicitud con ese número de seguimiento.',
-            ], 'lookup')->withInput($request->only('lookup'));
+                'lookup' => 'No encontramos solicitudes con ese radicado o código de dependencia.',
+            ], 'lookup')->withInput($request->only('lookup', 'lookup_mode'));
         }
 
         $request->session()->put('bank_consulta_numero', $solicitud->numero_seguimiento);
         $request->session()->flash('bank_mostrar_resultado', true);
 
-        return to_route('banks.status.create')->withInput($request->only('lookup'));
+        return to_route('banks.status.create')->withInput($request->only('lookup', 'lookup_mode'));
     }
 
     public function descargarCertificado(Request $request, string $numero): StreamedResponse
@@ -278,7 +297,8 @@ class PublicBankRequestController extends Controller
             'filename' => $formato->original_filename ?? $solicitud->original_filename,
             'annex_filename' => $anexo?->original_filename,
             'file_size' => round(($formato->file_size ?? $solicitud->file_size) / 1024 / 1024, 2),
-            'received_at' => $solicitud->created_at->timezone(config('app.timezone'))->format('d/m/Y, H:i'),
+            'received_at' => $solicitud->created_at->timezone(HorarioRecepcionBanco::ZONA_HORARIA)->format('d/m/Y, H:i'),
+            'filing_date' => $solicitud->fechaRadicacionEfectiva()?->format('d/m/Y'),
             'can_correct' => $solicitud->status === BankRequestStatus::Devuelto,
             'puede_solicitar_anulacion' => $solicitud->status->permiteSolicitarAnulacion(),
             'puede_solicitar_correccion' => $solicitud->status->permiteSolicitarCorreccion(),

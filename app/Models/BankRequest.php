@@ -4,11 +4,13 @@ namespace App\Models;
 
 use App\Enums\BankRequestFileKind;
 use App\Enums\BankRequestStatus;
+use App\Services\Bancos\HorarioRecepcionBanco;
 use Database\Factories\BankRequestFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 class BankRequest extends Model
 {
@@ -16,6 +18,7 @@ class BankRequest extends Model
     use HasFactory;
 
     protected $fillable = [
+        'fecha_radicacion',
         'reference',
         'numero_seguimiento',
         'dependencia_id',
@@ -38,9 +41,15 @@ class BankRequest extends Model
     protected function casts(): array
     {
         return [
+            'fecha_radicacion' => 'date',
             'status' => BankRequestStatus::class,
             'file_size' => 'integer',
         ];
+    }
+
+    public function fechaRadicacionEfectiva(): ?Carbon
+    {
+        return $this->fecha_radicacion ?? $this->created_at?->copy()->timezone(HorarioRecepcionBanco::ZONA_HORARIA)->startOfDay();
     }
 
     public function dependencia(): BelongsTo
