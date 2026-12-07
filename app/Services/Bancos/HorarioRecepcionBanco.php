@@ -30,7 +30,7 @@ class HorarioRecepcionBanco
         $dias = $this->diasRecepcion($setting);
         $ahora = Carbon::now(self::ZONA_HORARIA);
         $abierta = ! $restriccion || (in_array($ahora->isoWeekday(), $dias, true) && $ahora->format('H:i') >= $apertura && $ahora->format('H:i') < $cierre);
-        $descripcion = $this->descripcionDias($dias).', de '.$this->horaLegible($apertura).' a '.$this->horaLegible($cierre).' (hora de Colombia).';
+        $descripcion = $this->descripcionHorario($apertura, $cierre, $dias);
         $proxima = null;
         if (! $abierta) {
             $fecha = $ahora->copy()->startOfDay()->setTimeFromTimeString($apertura);
@@ -114,10 +114,19 @@ class HorarioRecepcionBanco
         return $dias ?: [1, 2, 3, 4, 5];
     }
 
+    /** @param array<int, int|string> $dias */
+    public function descripcionHorario(string $apertura, string $cierre, array $dias): string
+    {
+        $dias = array_values(array_intersect([1, 2, 3, 4, 5, 6, 7], array_map('intval', $dias)));
+
+        return $this->descripcionDias($dias).', de '.$this->horaLegible($apertura).' a '.$this->horaLegible($cierre).'.';
+    }
+
     /** @param array<int, int> $dias */
     private function descripcionDias(array $dias): string
     {
         return match ($dias) {
+            [] => 'Sin días seleccionados',
             [1, 2, 3, 4, 5] => 'Lunes a viernes',
             [1, 2, 3, 4, 5, 6] => 'Lunes a sábado',
             [1, 2, 3, 4, 5, 6, 7] => 'Todos los días',
@@ -130,8 +139,12 @@ class HorarioRecepcionBanco
         abort_unless($actor->active && $actor->isAdmin(), 403);
     }
 
-    private function horaLegible(string $hora): string
+    public function horaLegible(string $hora): string
     {
+        if (! preg_match('/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/D', $hora)) {
+            return '—';
+        }
+
         return str_replace(['am', 'pm'], ['a. m.', 'p. m.'], Carbon::createFromFormat('H:i', $hora, self::ZONA_HORARIA)->format('g:i a'));
     }
 }

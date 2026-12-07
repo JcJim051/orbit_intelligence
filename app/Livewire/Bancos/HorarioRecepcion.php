@@ -54,6 +54,12 @@ class HorarioRecepcion extends Component
     {
         $this->actor();
 
-        return view('livewire.bancos.horario-recepcion', ['estado' => app(HorarioRecepcionBanco::class)->estado()]);
+        $horario = app(HorarioRecepcionBanco::class);
+
+        return view('livewire.bancos.horario-recepcion', [
+            'estado' => $horario->estado(),
+            'descripcionHorario' => $horario->descripcionHorario($this->apertura, $this->cierre, $this->dias),
+            'cierreLegible' => $horario->horaLegible($this->cierre),
+        ]);
     }
 }
