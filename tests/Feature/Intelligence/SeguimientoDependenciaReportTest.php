@@ -2,22 +2,32 @@
 
 namespace Tests\Feature\Intelligence;
 
+use App\Enums\EstadoReporteProyecto;
 use App\Enums\EstadoRevisionPasiva;
+use App\Enums\OrigenCambioTecho;
 use App\Enums\UserRole;
 use App\Filament\Pages\Workspace;
 use App\Models\Actividad;
+use App\Models\ActividadProgramacion;
 use App\Models\AvanceFisico;
 use App\Models\Dependencia;
+use App\Models\EjecucionFinanciera;
 use App\Models\FuenteFinanciacion;
 use App\Models\MetaProducto;
+use App\Models\Municipio;
 use App\Models\PasivaCarga;
 use App\Models\PasivaLinea;
 use App\Models\PlanIndicativoMeta;
 use App\Models\Proyecto;
+use App\Models\ProyectoTrazador;
 use App\Models\ReporteProyecto;
+use App\Models\ReporteProyectoDistribucion;
+use App\Models\ReporteProyectoTrazadorDistribucion;
 use App\Models\Seguimiento;
 use App\Models\Techo;
 use App\Models\TechoHistorial;
+use App\Models\Trazador;
+use App\Models\TrazadorCategoria;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -231,6 +241,133 @@ class SeguimientoDependenciaReportTest extends TestCase
         $this->actingAs($adminInversionAsignado)->get($url)->assertOk();
     }
 
+    public function test_inversion_puede_agregar_una_fuente_a_un_proyecto_con_techo_y_reabre_el_reporte(): void
+    {
+        [$admin, $dependencia, $seguimiento, $proyecto, $fuente, $techo] = $this->escenarioGestionTecho();
+        $otraFuente = FuenteFinanciacion::factory()->create(['codigo' => '21']);
+        $reporte = ReporteProyecto::query()->create([
+            'seguimiento_id' => $seguimiento->id,
+            'proyecto_id' => $proyecto->id,
+            'dependencia_id' => $dependencia->id,
+            'estado' => EstadoReporteProyecto::Aprobado,
+            'reportado_por' => $admin->id,
+            'reportado_at' => now(),
+            'revisado_por' => $admin->id,
+            'revisado_at' => now(),
+        ]);
+        $url = route('intelligence.reporte-mensual.techos.create-manual', [$seguimiento, $dependencia, $proyecto]);
+
+        $this->actingAs($admin)->get($this->reportUrl($dependencia, $seguimiento))
+            ->assertOk()
+            ->assertSee('Administrar fuentes');
+
+        $this->get($url)
+            ->assertOk()
+            ->assertSee('Administrar fuentes y techos')
+            ->assertSee($fuente->etiqueta())
+            ->assertSee($otraFuente->etiqueta());
+
+        $this->post(route('intelligence.reporte-mensual.techos.store-manual', [$seguimiento, $dependencia, $proyecto]), [
+            'techos' => [[
+                'fuente_financiacion_id' => $otraFuente->id,
+                'valor' => 500,
+                'comprometido' => 300,
+                'obligado' => 200,
+            ]],
+            'motivo' => 'Fuente faltante identificada durante la revisión financiera.',
+        ])->assertRedirect($this->reportUrl($dependencia, $seguimiento));
+
+        $this->assertSame(2, Techo::query()->count());
+        $reporte->refresh();
+        $this->assertSame(EstadoReporteProyecto::Borrador, $reporte->estado);
+        $this->assertNull($reporte->reportado_at);
+        $this->assertNull($reporte->revisado_at);
+        $this->assertNotNull($techo->fresh());
+    }
+
+    public function test_retirar_fuente_sin_uso_conserva_historial_limpia_ceros_y_permite_restaurarla_manualmente(): void
+    {
+        [$admin, $dependencia, $seguimiento, $proyecto, $fuente, $techo] = $this->escenarioGestionTecho();
+        $actividad = Actividad::factory()->create(['proyecto_id' => $proyecto->id, 'dependencia_id' => $dependencia->id]);
+        $reporte = ReporteProyecto::query()->create([
+            'seguimiento_id' => $seguimiento->id,
+            'proyecto_id' => $proyecto->id,
+            'dependencia_id' => $dependencia->id,
+            'estado' => EstadoReporteProyecto::Aprobado,
+            'reportado_por' => $admin->id,
+            'reportado_at' => now(),
+            'revisado_por' => $admin->id,
+            'revisado_at' => now(),
+        ]);
+        ActividadProgramacion::query()->create(['actividad_id' => $actividad->id, 'fuente_financiacion_id' => $fuente->id, 'vigencia' => $seguimiento->vigencia, 'valor_asignado' => 0]);
+        EjecucionFinanciera::query()->create(['reporte_proyecto_id' => $reporte->id, 'actividad_id' => $actividad->id, 'fuente_financiacion_id' => $fuente->id, 'comprometido' => 0, 'obligado' => 0, 'pagado' => 0]);
+        $carga = PasivaCarga::query()->create(['seguimiento_id' => $seguimiento->id, 'entidad_origen' => 'general', 'disk' => 'local', 'path' => 'pasiva/prueba.xlsx', 'nombre_original' => 'prueba.xlsx', 'bytes' => 10, 'sha256' => str_repeat('b', 64), 'base_techo' => 'apropiacion_definitiva', 'es_vigente' => false, 'uploaded_by' => $admin->id]);
+        $techo->update(['base' => 'apropiacion_definitiva', 'pasiva_carga_id' => $carga->id, 'lineas_count' => 1]);
+        $linea = PasivaLinea::query()->withoutGlobalScopes()->create(['pasiva_carga_id' => $carga->id, 'seguimiento_id' => $seguimiento->id, 'fila' => 1, 'identificacion_presupuestal' => '00 - 2.3.01 - 20', 'codigo_fuente' => $fuente->codigo, 'bpin' => $proyecto->bpin, 'es_inversion' => true, 'fuente_financiacion_id' => $fuente->id, 'dependencia_id' => $dependencia->id, 'proyecto_id' => $proyecto->id, 'techo_id' => $techo->id, 'apropiacion_definitiva' => 1000, 'estado_revision' => EstadoRevisionPasiva::Asignada]);
+
+        $this->actingAs($admin)->delete(route('intelligence.reporte-mensual.techos.destroy', $techo), [
+            'motivo' => 'Fuente creada por error durante la preparación del corte mensual.',
+        ])->assertRedirect($this->reportUrl($dependencia, $seguimiento));
+
+        $this->assertNull(Techo::query()->find($techo->id));
+        $this->assertNotNull(Techo::withTrashed()->find($techo->id)?->deleted_at);
+        $this->assertDatabaseHas('techo_historial', ['techo_id' => $techo->id, 'origen' => OrigenCambioTecho::RetiroManual->value, 'valor_nuevo' => 0]);
+        $this->assertDatabaseHas('audit_logs', ['event' => 'reporte_sectorial.techo_retirado']);
+        $this->assertDatabaseCount('actividad_programaciones', 0);
+        $this->assertDatabaseCount('ejecuciones_financieras', 0);
+        $this->assertNull($linea->fresh()->techo_id);
+        $this->assertSame(EstadoReporteProyecto::Borrador, $reporte->fresh()->estado);
+
+        $this->post(route('intelligence.reporte-mensual.techos.store-manual', [$seguimiento, $dependencia, $proyecto]), [
+            'techos' => [[
+                'fuente_financiacion_id' => $fuente->id,
+                'valor' => 900,
+                'comprometido' => 600,
+                'obligado' => 400,
+            ]],
+            'motivo' => 'La fuente fue verificada y debe restaurarse en el proyecto.',
+        ])->assertSessionHasNoErrors();
+
+        $restaurado = Techo::query()->sole();
+        $this->assertSame($techo->id, $restaurado->id);
+        $this->assertSame('900.00', $restaurado->valor);
+    }
+
+    public function test_no_permite_retirar_una_fuente_con_uso_financiero_regional_o_trazador(): void
+    {
+        [$admin, $dependencia, $seguimiento, $proyecto, $fuente, $techo] = $this->escenarioGestionTecho();
+        $actividad = Actividad::factory()->create(['proyecto_id' => $proyecto->id, 'dependencia_id' => $dependencia->id]);
+        $reporte = ReporteProyecto::query()->create(['seguimiento_id' => $seguimiento->id, 'proyecto_id' => $proyecto->id, 'dependencia_id' => $dependencia->id]);
+        ActividadProgramacion::query()->create(['actividad_id' => $actividad->id, 'fuente_financiacion_id' => $fuente->id, 'vigencia' => $seguimiento->vigencia, 'valor_asignado' => 1]);
+        EjecucionFinanciera::query()->create(['reporte_proyecto_id' => $reporte->id, 'actividad_id' => $actividad->id, 'fuente_financiacion_id' => $fuente->id, 'comprometido' => 1, 'obligado' => 1, 'pagado' => 0]);
+        $municipio = Municipio::factory()->create();
+        ReporteProyectoDistribucion::query()->create(['reporte_proyecto_id' => $reporte->id, 'actividad_id' => $actividad->id, 'fuente_financiacion_id' => $fuente->id, 'municipio_id' => $municipio->id, 'programado' => 1, 'comprometido' => 1, 'obligado' => 1, 'pagado' => 0, 'cantidad' => 1]);
+        $trazador = Trazador::query()->create(['codigo' => 'TD-PRUEBA', 'nombre' => 'Trazador de prueba']);
+        $categoria = TrazadorCategoria::query()->create(['trazador_id' => $trazador->id, 'nombre' => 'Categoría de prueba']);
+        $proyectoTrazador = ProyectoTrazador::query()->create(['proyecto_id' => $proyecto->id, 'trazador_id' => $trazador->id, 'activo' => true]);
+        ReporteProyectoTrazadorDistribucion::query()->create(['reporte_proyecto_id' => $reporte->id, 'proyecto_trazador_id' => $proyectoTrazador->id, 'trazador_categoria_id' => $categoria->id, 'fuente_financiacion_id' => $fuente->id, 'trazador_id' => $trazador->id, 'asignado' => 1, 'comprometido' => 1, 'obligado' => 1, 'pagado' => 0]);
+
+        $this->actingAs($admin)->from(route('intelligence.reporte-mensual.techos.create-manual', [$seguimiento, $dependencia, $proyecto]))
+            ->delete(route('intelligence.reporte-mensual.techos.destroy', $techo), ['motivo' => 'Intento de retirar una fuente utilizada en el reporte.'])
+            ->assertSessionHasErrors('techo');
+
+        $this->assertNotNull(Techo::query()->find($techo->id));
+    }
+
+    public function test_usuario_sectorial_no_puede_administrar_fuentes_y_un_corte_cerrado_bloquea_el_retiro(): void
+    {
+        [$admin, $dependencia, $seguimiento, $proyecto, $fuente, $techo] = $this->escenarioGestionTecho();
+        $usuarioSector = User::factory()->create(['role' => UserRole::Member]);
+        $usuarioSector->dependencias()->attach($dependencia);
+        $url = route('intelligence.reporte-mensual.techos.create-manual', [$seguimiento, $dependencia, $proyecto]);
+
+        $this->actingAs($usuarioSector)->get($url)->assertForbidden();
+        $this->delete(route('intelligence.reporte-mensual.techos.destroy', $techo), ['motivo' => 'No debe tener autorización para retirar esta fuente.'])->assertForbidden();
+
+        $seguimiento->update(['estado' => 'cerrado']);
+        $this->actingAs($admin)->delete(route('intelligence.reporte-mensual.techos.destroy', $techo), ['motivo' => 'No debe modificarse un corte que ya está cerrado.'])->assertForbidden();
+    }
+
     /**
      * @return array{User, Dependencia, Seguimiento, MetaProducto}
      */
@@ -266,6 +403,29 @@ class SeguimientoDependenciaReportTest extends TestCase
         ]);
 
         return [$admin, $dependencia, $seguimiento, $meta];
+    }
+
+    /** @return array{User, Dependencia, Seguimiento, Proyecto, FuenteFinanciacion, Techo} */
+    private function escenarioGestionTecho(): array
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $dependencia = Dependencia::factory()->create();
+        $seguimiento = Seguimiento::factory()->create(['vigencia' => 2026, 'mes' => 11, 'created_by' => $admin->id]);
+        $proyecto = Proyecto::factory()->create();
+        $dependencia->proyectos()->attach($proyecto);
+        $fuente = FuenteFinanciacion::factory()->create(['codigo' => '20']);
+        $techo = Techo::query()->withoutGlobalScopes()->create([
+            'seguimiento_id' => $seguimiento->id,
+            'proyecto_id' => $proyecto->id,
+            'fuente_financiacion_id' => $fuente->id,
+            'dependencia_id' => $dependencia->id,
+            'valor_pasiva' => 1000,
+            'valor_comprometido_manual' => 600,
+            'valor_obligado_manual' => 400,
+            'base' => 'manual',
+        ]);
+
+        return [$admin, $dependencia, $seguimiento, $proyecto, $fuente, $techo];
     }
 
     private function reportUrl(Dependencia $dependencia, Seguimiento $seguimiento): string

@@ -27,4 +27,10 @@ class TechoPolicy
     {
         return $user->puedeRevisarDependenciaSeguimiento($techo->dependencia_id) && ! $techo->seguimiento->estaCerrado();
     }
+
+    public function retirar(User $user, Techo $techo): bool
+    {
+        return $user->puedeCrearTechosManuales($techo->dependencia_id)
+            && ! $techo->seguimiento->estaCerrado();
+    }
 }

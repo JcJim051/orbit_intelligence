@@ -120,7 +120,12 @@
                 <h2 class="text-sm font-bold text-slate-950">Techos por fuente</h2>
                 <p class="text-slate-500" style="font-size: 11px;">Valores de control de la pasiva vigente o del registro manual.</p>
             </div>
-            <p class="text-slate-400" style="font-size: 11px;">{{ number_format($techos->count(), 0, ',', '.') }} fuente(s)</p>
+            <div class="flex items-center gap-2">
+                <p class="text-slate-400" style="font-size: 11px;">{{ number_format($techos->count(), 0, ',', '.') }} fuente(s)</p>
+                @can('crearManual', [App\Models\Techo::class, $seguimiento, $reporte->dependencia])
+                    <a class="btn-small" href="{{ route('intelligence.reporte-mensual.techos.create-manual', [$seguimiento, $reporte->dependencia, $proyecto]) }}">Administrar fuentes</a>
+                @endcan
+            </div>
         </div>
         <div class="p-2">
             <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">

@@ -2,14 +2,20 @@
 
 namespace App\Services\Intelligence\ReporteSectorial;
 
+use App\Enums\EstadoReporteProyecto;
 use App\Enums\EstadoRevisionPasiva;
 use App\Enums\OrigenCambioTecho;
 use App\Exceptions\CorteCerradoException;
+use App\Models\ActividadProgramacion;
 use App\Models\Dependencia;
+use App\Models\EjecucionFinanciera;
 use App\Models\FuenteFinanciacion;
 use App\Models\PasivaCarga;
 use App\Models\PasivaLinea;
 use App\Models\Proyecto;
+use App\Models\ReporteProyecto;
+use App\Models\ReporteProyectoDistribucion;
+use App\Models\ReporteProyectoTrazadorDistribucion;
 use App\Models\Seguimiento;
 use App\Models\Techo;
 use App\Models\TechoHistorial;
@@ -88,15 +94,21 @@ class CalculadoraTechos
             $vistos = [];
 
             foreach ($agregados as $agregado) {
-                $techo = Techo::sinFiltroSectorial()->firstOrNew([
+                $techo = Techo::sinFiltroSectorial()->withTrashed()->firstOrNew([
                     'seguimiento_id' => $seguimiento->id,
                     'proyecto_id' => $agregado->proyecto_id,
                     'fuente_financiacion_id' => $agregado->fuente_financiacion_id,
                     'dependencia_id' => $agregado->dependencia_id,
                 ]);
 
-                $anterior = $techo->exists ? (string) $techo->valor : null;
+                $restaurado = $techo->exists && $techo->trashed();
+                $anterior = $techo->exists ? ($restaurado ? '0' : (string) $techo->valor) : null;
                 $teniaAjuste = $techo->valor_ajuste !== null;
+
+                if ($restaurado) {
+                    $techo->restore();
+                }
+
                 $techo->fill([
                     'valor_pasiva' => round((float) $agregado->total, 2),
                     'valor_ajuste' => null,
@@ -197,6 +209,7 @@ class CalculadoraTechos
         DB::transaction(function () use ($seguimiento, $proyecto, $dependencia, $valores, $motivo, $usuario): void {
             $fuenteIds = collect($valores)->pluck('fuente_financiacion_id')->map(fn (mixed $id): int => (int) $id)->all();
             $existentes = Techo::sinFiltroSectorial()
+                ->withTrashed()
                 ->where('seguimiento_id', $seguimiento->id)
                 ->where('proyecto_id', $proyecto->id)
                 ->where('dependencia_id', $dependencia->id)
@@ -205,9 +218,11 @@ class CalculadoraTechos
                 ->lockForUpdate()
                 ->get();
 
-            if ($existentes->isNotEmpty()) {
+            $activos = $existentes->filter(fn (Techo $techo): bool => ! $techo->trashed());
+
+            if ($activos->isNotEmpty()) {
                 throw ValidationException::withMessages([
-                    'techos' => 'Ya existe un techo para: '.$existentes->map(fn (Techo $techo): string => $techo->fuente?->etiqueta() ?? 'fuente '.$techo->fuente_financiacion_id)->join(', ').'.',
+                    'techos' => 'Ya existe un techo para: '.$activos->map(fn (Techo $techo): string => $techo->fuente?->etiqueta() ?? 'fuente '.$techo->fuente_financiacion_id)->join(', ').'.',
                 ]);
             }
 
@@ -216,7 +231,17 @@ class CalculadoraTechos
             foreach ($valores as $fila) {
                 $fuenteId = (int) $fila['fuente_financiacion_id'];
                 $valor = round((float) $fila['valor'], 2);
-                $techo = Techo::sinFiltroSectorial()->create([
+                $techo = $existentes->firstWhere('fuente_financiacion_id', $fuenteId);
+                $valorAnterior = null;
+
+                if ($techo?->trashed()) {
+                    $techo->restore();
+                    $valorAnterior = 0;
+                } else {
+                    $techo = new Techo;
+                }
+
+                $techo->fill([
                     'seguimiento_id' => $seguimiento->id,
                     'proyecto_id' => $proyecto->id,
                     'fuente_financiacion_id' => $fuenteId,
@@ -228,13 +253,13 @@ class CalculadoraTechos
                     'base' => 'manual',
                     'pasiva_carga_id' => null,
                     'lineas_count' => 0,
-                ]);
+                ])->save();
 
                 TechoHistorial::query()->create([
                     'techo_id' => $techo->id,
                     'seguimiento_id' => $seguimiento->id,
                     'dependencia_id' => $dependencia->id,
-                    'valor_anterior' => null,
+                    'valor_anterior' => $valorAnterior,
                     'valor_nuevo' => $techo->valor,
                     'origen' => OrigenCambioTecho::AjusteManual,
                     'motivo' => $motivo,
@@ -250,7 +275,199 @@ class CalculadoraTechos
                     'motivo' => $motivo,
                 ], null, [], ['valor' => (string) $techo->valor]);
             }
+
+            $this->devolverReporteABorrador($seguimiento, $proyecto, $dependencia, $usuario, 'Se agregaron fuentes de financiación al proyecto.');
         });
+    }
+
+    public function retirar(Techo $techo, string $motivo, User $usuario): void
+    {
+        if ($techo->seguimiento->estaCerrado()) {
+            throw new CorteCerradoException;
+        }
+
+        DB::transaction(function () use ($techo, $motivo, $usuario): void {
+            $techo = Techo::sinFiltroSectorial()->lockForUpdate()->findOrFail($techo->id);
+            $reporte = ReporteProyecto::sinFiltroSectorial()->where([
+                'seguimiento_id' => $techo->seguimiento_id,
+                'proyecto_id' => $techo->proyecto_id,
+                'dependencia_id' => $techo->dependencia_id,
+            ])->first();
+
+            $usos = $this->usosPositivos($techo, $reporte);
+
+            if ($usos !== []) {
+                throw ValidationException::withMessages([
+                    'techo' => 'No se puede retirar la fuente porque tiene valores positivos en: '.implode(', ', $usos).'. Corrija primero esos registros.',
+                ]);
+            }
+
+            $this->limpiarRegistrosEnCero($techo, $reporte);
+            PasivaLinea::sinFiltroSectorial()->where('techo_id', $techo->id)->update(['techo_id' => null]);
+
+            TechoHistorial::create([
+                'techo_id' => $techo->id,
+                'seguimiento_id' => $techo->seguimiento_id,
+                'dependencia_id' => $techo->dependencia_id,
+                'valor_anterior' => $techo->valor,
+                'valor_nuevo' => 0,
+                'origen' => OrigenCambioTecho::RetiroManual,
+                'motivo' => $motivo,
+                'pasiva_carga_id' => $techo->pasiva_carga_id,
+                'user_id' => $usuario->id,
+            ]);
+
+            $this->auditoria->log(null, 'reporte_sectorial.techo_retirado', $usuario, [
+                'techo_id' => $techo->id,
+                'seguimiento_id' => $techo->seguimiento_id,
+                'proyecto_id' => $techo->proyecto_id,
+                'dependencia_id' => $techo->dependencia_id,
+                'fuente_financiacion_id' => $techo->fuente_financiacion_id,
+                'motivo' => $motivo,
+            ], null, ['valor' => (string) $techo->valor], ['valor' => '0']);
+
+            $techo->delete();
+
+            if ($reporte !== null) {
+                $this->devolverReporteABorrador($techo->seguimiento, $techo->proyecto, $techo->dependencia, $usuario, 'Se retiró una fuente de financiación del proyecto.');
+            }
+        });
+    }
+
+    /** @return list<string> */
+    private function usosPositivos(Techo $techo, ?ReporteProyecto $reporte): array
+    {
+        $actividadIds = DB::table('actividades')
+            ->where('proyecto_id', $techo->proyecto_id)
+            ->where('dependencia_id', $techo->dependencia_id)
+            ->pluck('id');
+        $usos = [];
+
+        if (DB::table('actividad_programaciones')
+            ->whereIn('actividad_id', $actividadIds)
+            ->where('fuente_financiacion_id', $techo->fuente_financiacion_id)
+            ->where('vigencia', $techo->seguimiento->vigencia)
+            ->where('valor_asignado', '>', 0)
+            ->exists()) {
+            $usos[] = 'programación por meta';
+        }
+
+        if ($reporte === null) {
+            return $usos;
+        }
+
+        if ($reporte->ejecuciones()
+            ->where('fuente_financiacion_id', $techo->fuente_financiacion_id)
+            ->where(fn ($query) => $query->where('comprometido', '>', 0)->orWhere('obligado', '>', 0)->orWhere('pagado', '>', 0))
+            ->exists()) {
+            $usos[] = 'ejecución financiera';
+        }
+
+        if ($reporte->distribuciones()
+            ->where('fuente_financiacion_id', $techo->fuente_financiacion_id)
+            ->where(fn ($query) => $query
+                ->where('programado', '>', 0)
+                ->orWhere('comprometido', '>', 0)
+                ->orWhere('obligado', '>', 0)
+                ->orWhere('pagado', '>', 0)
+                ->orWhere('cantidad', '>', 0))
+            ->exists()) {
+            $usos[] = 'distribución municipal o focalización';
+        }
+
+        if ($reporte->distribucionesTrazadores()
+            ->where('fuente_financiacion_id', $techo->fuente_financiacion_id)
+            ->where(fn ($query) => $query
+                ->where('asignado', '>', 0)
+                ->orWhere('comprometido', '>', 0)
+                ->orWhere('obligado', '>', 0)
+                ->orWhere('pagado', '>', 0))
+            ->exists()) {
+            $usos[] = 'distribución por trazadores';
+        }
+
+        return $usos;
+    }
+
+    private function limpiarRegistrosEnCero(Techo $techo, ?ReporteProyecto $reporte): void
+    {
+        $actividadIds = DB::table('actividades')
+            ->where('proyecto_id', $techo->proyecto_id)
+            ->where('dependencia_id', $techo->dependencia_id)
+            ->pluck('id');
+
+        ActividadProgramacion::sinFiltroSectorial()
+            ->whereIn('actividad_id', $actividadIds)
+            ->where('fuente_financiacion_id', $techo->fuente_financiacion_id)
+            ->where('vigencia', $techo->seguimiento->vigencia)
+            ->where('valor_asignado', '<=', 0)
+            ->delete();
+
+        if ($reporte === null) {
+            return;
+        }
+
+        EjecucionFinanciera::sinFiltroSectorial()
+            ->where('reporte_proyecto_id', $reporte->id)
+            ->where('fuente_financiacion_id', $techo->fuente_financiacion_id)
+            ->where('comprometido', '<=', 0)
+            ->where('obligado', '<=', 0)
+            ->where('pagado', '<=', 0)
+            ->delete();
+
+        ReporteProyectoDistribucion::query()
+            ->where('reporte_proyecto_id', $reporte->id)
+            ->where('fuente_financiacion_id', $techo->fuente_financiacion_id)
+            ->where('programado', '<=', 0)
+            ->where('comprometido', '<=', 0)
+            ->where('obligado', '<=', 0)
+            ->where('pagado', '<=', 0)
+            ->whereRaw('COALESCE(cantidad, 0) <= 0')
+            ->delete();
+
+        ReporteProyectoTrazadorDistribucion::query()
+            ->where('reporte_proyecto_id', $reporte->id)
+            ->where('fuente_financiacion_id', $techo->fuente_financiacion_id)
+            ->where('asignado', '<=', 0)
+            ->where('comprometido', '<=', 0)
+            ->where('obligado', '<=', 0)
+            ->where('pagado', '<=', 0)
+            ->delete();
+    }
+
+    private function devolverReporteABorrador(
+        Seguimiento $seguimiento,
+        Proyecto $proyecto,
+        Dependencia $dependencia,
+        User $usuario,
+        string $motivo,
+    ): void {
+        $reporte = ReporteProyecto::sinFiltroSectorial()->where([
+            'seguimiento_id' => $seguimiento->id,
+            'proyecto_id' => $proyecto->id,
+            'dependencia_id' => $dependencia->id,
+        ])->first();
+
+        if ($reporte === null || ! in_array($reporte->estado, [EstadoReporteProyecto::Reportado, EstadoReporteProyecto::Aprobado], true)) {
+            return;
+        }
+
+        $anterior = $reporte->estado->value;
+        $reporte->update([
+            'estado' => EstadoReporteProyecto::Borrador,
+            'reportado_por' => null,
+            'reportado_at' => null,
+            'revisado_por' => null,
+            'revisado_at' => null,
+            'observacion_revision' => null,
+            'trazadores_confirmados_at' => null,
+            'trazadores_confirmados_por' => null,
+        ]);
+
+        $this->auditoria->log(null, 'reporte_sectorial.reabierto_por_cambio_techo', $usuario, [
+            'reporte_proyecto_id' => $reporte->id,
+            'motivo' => $motivo,
+        ], null, ['estado' => $anterior], ['estado' => EstadoReporteProyecto::Borrador->value]);
     }
 
     public function techo(Seguimiento $seguimiento, int $proyectoId, int $fuenteId, int $dependenciaId): float

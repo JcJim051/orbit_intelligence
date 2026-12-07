@@ -28,6 +28,7 @@ use App\Models\SeguimientoCargaHistorica;
 use App\Models\Techo;
 use App\Models\User;
 use App\Services\Intelligence\ReporteSectorial\LectorPasiva;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -311,6 +312,27 @@ class ReporteSectorialTest extends TestCase
         $this->assertSame(1, PasivaCarga::query()->where('es_vigente', true)->count());
         $this->assertSame(2, PasivaCarga::query()->count());
         $this->assertSame(['208000000.00', '308000000.00'], $techo->historial()->pluck('valor_nuevo')->all());
+    }
+
+    public function test_una_nueva_pasiva_restaura_el_mismo_techo_retirado_si_la_fuente_reaparece(): void
+    {
+        $seguimiento = $this->seguimientoConPasiva();
+        $techo = Techo::query()->withoutGlobalScopes()
+            ->where('proyecto_id', $this->proyecto(self::BPIN_PLANEACION)->id)
+            ->where('fuente_financiacion_id', $this->propios->id)
+            ->sole();
+        $techoId = $techo->id;
+        $techo->delete();
+
+        $this->assertNull(Techo::query()->withoutGlobalScope(SoftDeletingScope::class)->whereNull('deleted_at')->find($techoId));
+
+        $this->actingAs($this->admin)
+            ->post(route('intelligence.reporte-mensual.pasivas.store', $seguimiento), ['archivo' => $this->archivoFixture()])
+            ->assertSessionHasNoErrors();
+
+        $restaurado = Techo::query()->withoutGlobalScopes()->whereNull('deleted_at')->findOrFail($techoId);
+        $this->assertSame('308000000.00', $restaurado->valor);
+        $this->assertSame(2, PasivaCarga::query()->count());
     }
 
     public function test_pasivas_de_distintas_entidades_coexisten_y_reemplazar_aim_no_afecta_la_general(): void
