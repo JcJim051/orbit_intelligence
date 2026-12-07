@@ -129,6 +129,8 @@
                     <div class="banco-decisiones"><button type="button" class="es-aceptar" wire:click="mountAction('cargarFirmado')">Cargar certificado firmado</button></div>
                 @elseif ($estado === BankRequestStatus::Firmado)
                     <div class="banco-decisiones"><button type="button" class="es-aceptar" wire:click="mountAction('cargarFirmado')">Enviar certificado guardado</button></div>
+                @elseif ($estado === BankRequestStatus::Radicado)
+                    <div class="banco-decisiones"><button type="button" class="es-aceptar" wire:click="mountAction('cargarFirmado')">Reemplazar y reenviar firmado</button></div>
                 @endif
                 @if (in_array($estado, [BankRequestStatus::EnFirma, BankRequestStatus::Firmado], true))
                     <div class="banco-decisiones"><button type="button" class="es-devolver" wire:click="mountAction('solicitarCorreccion')">Solicitar corrección</button></div>

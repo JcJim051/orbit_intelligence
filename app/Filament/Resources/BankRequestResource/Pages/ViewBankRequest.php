@@ -4,6 +4,7 @@ namespace App\Filament\Resources\BankRequestResource\Pages;
 
 use App\Enums\BankRequestStatus;
 use App\Filament\Resources\BankRequestResource;
+use App\Http\Requests\BankDocumentRules;
 use App\Models\BankRequest;
 use App\Models\User;
 use App\Services\Bancos\RadicacionBanco;
@@ -112,7 +113,8 @@ class ViewBankRequest extends ViewRecord
     {
         $action = Action::make('cargarFirmado')->label('Cargar certificado firmado')
             ->authorize(fn (): bool => $this->puedeAvanzar('gestionarFirma', BankRequestStatus::EnFirma)
-                || $this->puedeAvanzar('gestionarFirma', BankRequestStatus::Firmado))
+                || $this->puedeAvanzar('gestionarFirma', BankRequestStatus::Firmado)
+                || $this->puedeAvanzar('gestionarFirma', BankRequestStatus::Radicado))
             ->action(function (array $data): void {
                 $archivo = $data['archivo'] ?? null;
                 if ($this->getRecord()->status === BankRequestStatus::Firmado) {
@@ -128,11 +130,17 @@ class ViewBankRequest extends ViewRecord
             return $action->label('Enviar certificado guardado');
         }
 
+        $reemplazo = $this->getRecord()->status === BankRequestStatus::Radicado;
+
         return $action
-            ->modalDescription('Al enviar el PDF firmado, se radicará y quedará disponible para la secretaría con el mismo número de seguimiento.')
+            ->label($reemplazo ? 'Reemplazar y reenviar firmado' : 'Cargar certificado firmado')
+            ->modalHeading($reemplazo ? 'Reemplazar certificado firmado' : 'Cargar certificado firmado')
+            ->modalDescription($reemplazo
+                ? 'Suba el nuevo PDF firmado. Se conservará la versión anterior y se enviará la nueva al solicitante.'
+                : 'Suba el PDF firmado manualmente. Al enviarlo se radicará, se enviará al solicitante y quedará disponible para descarga.')
             ->modalSubmitActionLabel('Enviar')
-            ->schema([FileUpload::make('archivo')->label('Certificado firmado en PDF')->required()->storeFiles(false)->maxSize(10240)
-                ->acceptedFileTypes(['application/pdf'])]);
+            ->schema([FileUpload::make('archivo')->label('Certificado firmado en PDF')->required()->storeFiles(false)->maxSize(BankDocumentRules::MAX_FIRMADO_KB)
+                ->acceptedFileTypes(['application/pdf'])->rules(['extensions:pdf'])->helperText('Solo PDF. Máximo 20 MB.')]);
     }
 
     private function puedeDecidir(): bool

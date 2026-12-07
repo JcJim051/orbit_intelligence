@@ -206,6 +206,23 @@ class BankReceivingHoursTest extends TestCase
         $this->assertDatabaseCount('bank_receiving_settings', 0);
     }
 
+    public function test_schedule_text_follows_unsaved_hours_in_a_consistent_format(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $component = Livewire::actingAs($admin)->test(HorarioRecepcion::class)
+            ->assertSee('Después de las 3:00 p. m.')
+            ->assertDontSee('hora de Colombia')->assertDontSee('Hora de Colombia')
+            ->set('apertura', '09:30')->set('cierre', '16:04')->set('dias', [1, 2, 3, 4, 5, 6])
+            ->assertSee('Lunes a sábado, de 9:30 a. m. a 4:04 p. m.')
+            ->assertSee('Después de las 4:04 p. m.')->assertDontSee('Después de las 16:04');
+        $this->assertDatabaseCount('bank_receiving_settings', 0);
+        $component->call('save')->assertHasNoErrors();
+        $this->assertDatabaseHas('bank_receiving_settings', ['opens_at' => '09:30', 'closes_at' => '16:04']);
+        $component->set('cierre', '')->assertSee('Después de las —')
+            ->call('save')->assertHasErrors('cierre');
+        $this->assertSame('16:04', BankReceivingSetting::findOrFail(1)->closes_at);
+    }
+
     private function dependency(): Dependencia
     {
         return Dependencia::factory()->create(['codigo_radicacion' => 'EDU-2027']);
