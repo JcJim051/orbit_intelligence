@@ -248,6 +248,9 @@ class RadicacionBanco
 
         try {
             return DB::transaction(function () use ($existente, $dependencia, $subject, $officialName, $email, $formato, $anexo, $procedureType, $contractType, $contractReference, $personas, &$rutas): BankRequest {
+                if (! $existente instanceof BankRequest) {
+                    app(HorarioRecepcionBanco::class)->exigirAbierto();
+                }
                 $version = $existente instanceof BankRequest
                     ? ((int) $existente->files()->max('version')) + 1
                     : 1;
@@ -274,6 +277,7 @@ class RadicacionBanco
                     $usuario = null;
                 } else {
                     $solicitud = BankRequest::query()->create([
+                        'fecha_radicacion' => app(HorarioRecepcionBanco::class)->fechaRadicacion()->toDateString(),
                         'reference' => (string) Str::uuid(),
                         'numero_seguimiento' => $this->numeroSeguimiento(),
                         'dependencia_id' => $dependencia->id,

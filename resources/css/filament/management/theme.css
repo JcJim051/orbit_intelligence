@@ -2,6 +2,7 @@
 
 @source '../../../../app/Filament/**/*';
 @source '../../../../resources/views/filament/**/*';
+@source '../../../../resources/views/livewire/bancos/**/*';
 
 @theme {
     --color-siid-50: oklch(0.98 0.02 163);

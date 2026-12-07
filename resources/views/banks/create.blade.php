@@ -3,12 +3,13 @@
 @section('title', 'Solicitud de banco')
 
 @section('content')
-<section class="bank-intro bank-request-page wrap" aria-labelledby="request-title">
+<section class="bank-intro bank-request-page wrap {{ ! $recepcion['abierta'] ? 'bank-reception-closed' : '' }}" aria-labelledby="request-title">
     <div class="bank-page-heading">
-        <h1 id="request-title" class="visually-hidden">Solicitar banco</h1>
-        <p>Identifique la dependencia con su código y adjunte el formato del banco de proyectos.</p>
+        <h1 id="request-title" class="{{ $recepcion['abierta'] ? 'visually-hidden' : '' }}">{{ $recepcion['abierta'] ? 'Solicitar banco' : 'Solicitudes de banco' }}</h1>
+        <p>{{ $recepcion['abierta'] ? 'Identifique la dependencia con su código y adjunte el formato del banco de proyectos.' : 'Consulte el horario de recepción o revise el estado de sus trámites.' }}</p>
     </div>
     <div class="bank-layout">
+        @if ($recepcion['abierta'])
         <aside class="bank-guidance" aria-labelledby="bank-guidance-title">
             <h2 id="bank-guidance-title">Antes de comenzar</h2>
             <ol class="bank-steps">
@@ -18,17 +19,21 @@
             </ol>
             <div class="bank-guidance-consult"><p>¿Ya envió una solicitud?</p><a class="bank-secondary-action" href="{{ route('banks.status.create') }}">Consultar estado</a></div>
         </aside>
+        @endif
         <div>
             @if (session('bank_request_reference'))
                 <div class="bank-success" role="status">
                     <h2>Solicitud recibida</h2>
                     <p>Su información y el formato del banco se guardaron correctamente. También enviamos el número al correo que escribió.</p>
+                    @if (session('bank_filing_date'))<p><strong>Fecha de radicación:</strong> {{ session('bank_filing_date') }}</p>@endif
                     <p><strong>Número de seguimiento:</strong><br><span class="reference">{{ session('bank_request_reference') }}</span></p>
                     <p><a href="{{ route('banks.status.create') }}">Consultar el estado de esta solicitud</a></p>
                 </div>
             @endif
             <section class="bank-form-panel" aria-labelledby="bank-data-title">
+                @if ($recepcion['abierta'])
                 <div class="bank-card-heading"><h2 id="bank-data-title">Datos de la solicitud</h2><p>Los campos con <span aria-hidden="true">*</span> son obligatorios.</p></div>
+                @endif
                 <div class="bank-form-content">
                     @if ($errors->any())
                         <div class="bank-errors" role="alert" tabindex="-1"><button type="button" class="error-dismiss" data-dismiss-error aria-label="Cerrar mensaje de error"><span aria-hidden="true">×</span></button>
@@ -37,6 +42,17 @@
                         </div>
                     @endif
 
+                    @if (! $recepcion['abierta'])
+                        <div id="horario" class="bank-hours-notice" role="status" tabindex="-1">
+                            <div class="bank-hours-heading"><h2 id="bank-data-title">Fuera del horario de recepción</h2><span class="bank-hours-badge">Recepción pausada</span></div>
+                            <p>Por ahora no recibimos nuevas solicitudes. Podrá enviar su trámite cuando se reanude la atención.</p>
+                            <dl class="bank-hours-schedule">
+                                <div><dt>Horario de atención</dt><dd>{{ $recepcion['descripcion'] }}</dd></div>
+                                <div class="bank-next-opening"><dt>Próxima apertura</dt><dd>{{ $recepcion['proxima_apertura'] }}</dd></div>
+                            </dl>
+                            <div class="bank-hours-actions"><p>La consulta de trámites sigue disponible.</p><a class="request-button" href="{{ route('banks.status.create') }}">Consultar estado <span aria-hidden="true">→</span></a></div>
+                        </div>
+                    @else
                     @unless ($dependencia)
                         <form method="POST" action="{{ route('banks.identify') }}" novalidate>
                             @csrf
@@ -151,6 +167,7 @@
                             <div class="bank-submit-row"><span class="bank-submit-note">Revise la información antes de enviar.</span><button type="submit" class="request-button">Solicitar</button></div>
                         </form>
                     @endunless
+                    @endif
                 </div>
             </section>
         </div>

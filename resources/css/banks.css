@@ -1045,3 +1045,48 @@ body.hc .bank-consult-page .bank-correction .bank-upload-area input[type=file] {
 body.hc .bank-procedure-help { color: #fff; }
 
 .bank-fields .field[hidden] { display: none; }
+
+.bank-hours-notice { padding: 18px; border: 1px solid #c7d5eb; border-radius: 10px; background: #f3f6fb; color: #212f3c; }
+.bank-hours-notice h2 { margin: 0 0 10px; font-size: 1.125rem; }
+.bank-hours-notice p { margin: 0 0 12px; font-size: .875rem; line-height: 1.6; }
+body.hc .bank-hours-notice { background: #000; color: #fff; border-color: #fff; }
+
+.bank-dependency-results {display:grid;gap:12px;}
+.bank-request-summary {display:flex;align-items:center;gap:20px;padding:18px 20px;background:#fff;border:1px solid #d9e2ef;border-radius:12px;}
+.bank-request-summary>div {flex:1;min-width:0;}
+.bank-request-summary h3 {margin:0 0 6px;font-size:1rem;overflow-wrap:anywhere;}
+.bank-request-summary p {margin:4px 0;font-size:.875rem;overflow-wrap:anywhere;}
+.bank-results-pagination {display:flex;align-items:center;justify-content:center;gap:16px;margin-top:20px;flex-wrap:wrap;}
+.bank-empty-results {padding:20px;background:#fff;border:1px solid #d9e2ef;border-radius:12px;}
+.hc .bank-request-summary,.hc .bank-empty-results {background:#000;color:#fff;border-color:#fff;}
+@media(max-width:640px){.bank-request-summary{flex-wrap:wrap;gap:12px;padding:16px;}.bank-request-summary>div{flex-basis:100%;}.bank-request-summary form{margin-left:auto;}}
+
+.bank-reception-closed {max-width:940px;}
+.bank-reception-closed .bank-layout {display:block;}
+.bank-reception-closed .bank-page-heading h1,.bank-consult-page .bank-page-heading h1 {margin:0 0 8px;font-size:1.65rem;line-height:1.25;letter-spacing:-.025em;color:#172b4d;}
+.bank-reception-closed .bank-form-content {padding:0;}
+.bank-reception-closed .bank-form-panel {overflow:hidden;box-shadow:0 8px 28px rgb(23 43 77 / 4%);}
+.bank-reception-closed .bank-hours-notice {padding:30px;border:0;border-radius:0;background:#fff;}
+.bank-hours-heading {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px;gap:12px;}
+.bank-hours-heading #bank-data-title {margin:0;}
+.bank-hours-badge {border:1px solid #d7e1f0;background:#f5f7fb;border-radius:30px;padding:6px 12px;font-size:.75rem;font-weight:600;color:#526174;}
+.bank-reception-closed .bank-hours-notice h2 {font-size:1.4rem;letter-spacing:-.02em;margin-bottom:10px;}
+.bank-reception-closed .bank-hours-notice>p {max-width:650px;color:#526174;}
+.bank-hours-schedule {display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:24px 0;}
+.bank-hours-schedule>div {padding:16px 18px;background:#f7f9fc;border:1px solid #e4eaf3;border-radius:10px;}
+.bank-hours-schedule dt {font-size:.75rem;color:#526174;margin-bottom:7px;}
+.bank-hours-schedule dd {margin:0;font-size:.875rem;line-height:1.65;font-weight:600;}
+.bank-hours-schedule .bank-next-opening {background:#eff5ff;border-color:#d3e0fa;color:#153f89;}
+.bank-hours-actions {display:flex;align-items:center;justify-content:space-between;gap:16px;}
+.bank-hours-actions p {margin:0;font-size:.8125rem;color:#526174;}
+.bank-lookup-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:24px;}
+.bank-lookup-option {display:flex;align-items:center;gap:12px;padding:16px;text-align:left;border:1px solid #dce3ef;border-radius:10px;background:#fff;color:#273b56;cursor:pointer;font:inherit;}
+.bank-lookup-option[aria-pressed=true] {border-color:#1147b6;background:#eff5ff;box-shadow:0 0 0 1px #1147b6;color:#1147b6;}
+.bank-lookup-option:focus-visible {outline:3px solid #89b8ff;outline-offset:3px;}
+.bank-lookup-option strong {display:block;font-size:.875rem;}
+.bank-lookup-option small {display:block;font-size:.75rem;line-height:1.5;margin-top:4px;color:#526174;}
+.bank-lookup-panel[hidden] {display:none;}
+body.hc :is(.bank-reception-closed .bank-hours-notice,.bank-hours-badge,.bank-hours-schedule>div,.bank-lookup-option) {background:#000;color:#fff;border-color:#fff;}
+body.hc :is(.bank-hours-notice>p,.bank-hours-schedule dt,.bank-hours-actions p,.bank-lookup-option small,.bank-reception-closed .bank-page-heading h1,.bank-consult-page .bank-page-heading h1) {color:#fff;}
+body.hc .bank-lookup-option[aria-pressed=true] {box-shadow:0 0 0 2px #fff;}
+@media(max-width:700px){.bank-lookup-options{grid-template-columns:1fr;gap:8px;}.bank-lookup-option{padding:12px;}.bank-lookup-option small{margin-top:2px;}.bank-hours-schedule{grid-template-columns:1fr;}.bank-hours-actions{align-items:stretch;flex-direction:column;}.bank-reception-closed .bank-hours-notice{padding:22px;}}

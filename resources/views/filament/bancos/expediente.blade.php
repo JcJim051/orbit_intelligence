@@ -38,7 +38,8 @@
         <div><dt>Dependencia</dt><dd>{{ $solicitud->dependencia?->nombre ?? 'Sin dependencia' }}</dd></div>
         <div><dt>Funcionario de la secretaría</dt><dd>{{ $solicitud->official_name }}</dd></div>
         <div><dt>Correo</dt><dd>{{ $solicitud->email }}</dd></div>
-        <div><dt>Radicada</dt><dd>{{ $solicitud->created_at?->timezone(config('app.timezone'))->format('d/m/Y H:i') }}</dd></div>
+        <div><dt>Fecha de radicación</dt><dd>{{ $solicitud->fechaRadicacionEfectiva()?->format('d/m/Y') }}</dd></div>
+        <div><dt>Recibida (hora de Colombia)</dt><dd>{{ $solicitud->created_at?->timezone(\App\Services\Bancos\HorarioRecepcionBanco::ZONA_HORARIA)->format('d/m/Y H:i') }}</dd></div>
     </dl>
 
     <section class="banco-paso" aria-labelledby="paso-documento">

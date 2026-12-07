@@ -94,6 +94,7 @@ use App\Http\Controllers\PublicSpatialDatasetGeoJsonController;
 use App\Http\Controllers\PublicSupersetDashboardTokenController;
 use App\Http\Controllers\WebMeetingController;
 use App\Http\Middleware\AllowGeoViewerEmbedding;
+use App\Http\Middleware\EnsureBankReceivingHours;
 use App\Models\Dashboard;
 use App\Models\Dependencia;
 use App\Models\IndicadorProducto;
@@ -111,8 +112,8 @@ use App\Models\Proyecto;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/solicitud-banco', [PublicBankRequestController::class, 'create'])->name('banks.create');
-Route::post('/solicitud-banco/identificar', [PublicBankRequestController::class, 'identify'])->middleware('throttle:10,1')->name('banks.identify');
-Route::post('/solicitud-banco', [PublicBankRequestController::class, 'store'])->middleware('throttle:5,1')->name('banks.store');
+Route::post('/solicitud-banco/identificar', [PublicBankRequestController::class, 'identify'])->middleware(['throttle:10,1', EnsureBankReceivingHours::class])->name('banks.identify');
+Route::post('/solicitud-banco', [PublicBankRequestController::class, 'store'])->middleware(['throttle:5,1', EnsureBankReceivingHours::class])->name('banks.store');
 Route::get('/solicitud-banco/plantilla-cps', [PublicBankRequestController::class, 'descargarPlantilla'])->name('banks.mass.template');
 Route::post('/solicitud-banco/plantilla-cps/revisar', [PublicBankRequestController::class, 'revisarPlantilla'])->middleware('throttle:10,1')->name('banks.mass.review');
 Route::get('/solicitud-banco/consultar', [PublicBankRequestController::class, 'lookup'])->name('banks.status.create');
