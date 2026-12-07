@@ -4,6 +4,14 @@ namespace App\Http\Requests;
 
 class BankDocumentRules
 {
+    public const MAX_FIRMADO_KB = 20480;
+
+    /** @return array<int, string> */
+    public static function firmado(): array
+    {
+        return ['required', 'file', 'mimes:pdf', 'extensions:pdf', 'max:'.self::MAX_FIRMADO_KB];
+    }
+
     /**
      * @return array<int, mixed>
      */

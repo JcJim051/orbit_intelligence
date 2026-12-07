@@ -168,12 +168,15 @@ class RadicacionBanco
 
     public function enviarCertificadoFirmado(BankRequest $solicitud, User $gerente, ?UploadedFile $archivo): void
     {
-        $desde = $archivo === null ? BankRequestStatus::Firmado : BankRequestStatus::EnFirma;
+        $reemplazo = $solicitud->status === BankRequestStatus::Radicado;
+        $desde = $archivo === null ? BankRequestStatus::Firmado : ($reemplazo ? BankRequestStatus::Radicado : BankRequestStatus::EnFirma);
         $this->avanzarFirma($solicitud, $gerente, $desde, BankRequestStatus::Radicado, $archivo, BankRequestFileKind::Firmado);
         $solicitud->refresh();
         $this->enviar(fn () => Mail::to($solicitud->email)->send(new EstadoActualizado(
             $solicitud,
-            'El certificado firmado está disponible en la consulta de solicitudes.',
+            $reemplazo
+                ? 'Se actualizó su certificado firmado. Adjuntamos el nuevo PDF; también está disponible en la consulta de solicitudes.'
+                : 'Adjuntamos su certificado firmado. También está disponible en la consulta de solicitudes.',
         )));
     }
 
@@ -201,7 +204,7 @@ class RadicacionBanco
 
                 if ($archivo && $kind) {
                     Validator::make(['archivo' => $archivo], ['archivo' => $kind === BankRequestFileKind::Firmado
-                        ? ['required', 'file', 'mimes:pdf', 'extensions:pdf', 'max:10240']
+                        ? BankDocumentRules::firmado()
                         : BankDocumentRules::archivo(true),
                     ])->validate();
                     $ruta = $archivo->store('bank-requests', 'local');
@@ -218,7 +221,9 @@ class RadicacionBanco
 
                 $this->registrarEstado($bloqueada, $hasta, $actor, match ($hasta) {
                     BankRequestStatus::EnFirma => 'El documento fue enviado a gerencia con visto bueno.',
-                    BankRequestStatus::Radicado => 'Gerencia radicó el certificado y habilitó su descarga.',
+                    BankRequestStatus::Radicado => $desde === BankRequestStatus::Radicado
+                        ? 'Gerencia reemplazó el certificado firmado y lo reenvió al solicitante. Se conservó la versión anterior.'
+                        : 'Gerencia radicó el certificado y habilitó su descarga.',
                 });
             });
         } catch (Throwable $exception) {
