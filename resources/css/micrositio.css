@@ -1030,6 +1030,7 @@ main:has(.pe-pagina) { background: #e9eef2; }
 .pe-tile.oscura { background: #212f3c; color: #fff; }
 .pe-tile.oscura h2, .pe-tile.oscura h3 { color: #fff; }
 .pe-tile.oscura .pe-src, .pe-tile.oscura .pe-src a { color: #b7c2cc; }
+.pe-c12 { grid-column: span 12; }
 .pe-c6 { grid-column: span 6; }
 .pe-c5 { grid-column: span 5; }
 .pe-c7 { grid-column: span 7; }
@@ -1093,7 +1094,7 @@ body.hc .pe-tile h2, body.hc .pe-hero h1, body.hc .pe-credito, body.hc .pe-estac
     .pe-hero-cuerpo { min-height: 0; padding-top: 36px; padding-bottom: 110px; }
     .pe-hero .map { max-width: 240px; justify-self: end; }
     .pe-credito { right: 16px; bottom: 16px; left: 16px; max-width: none; }
-    .pe-c6, .pe-c5, .pe-c7 { grid-column: span 12; }
+    .pe-c12, .pe-c6, .pe-c5, .pe-c7 { grid-column: span 12; }
     .pe-icet-cifra { flex-wrap: wrap; }
     .pe-icet-cifra b { font-size: 3rem; white-space: nowrap; }
     .pe-icet-cifra small { flex-basis: 100%; }

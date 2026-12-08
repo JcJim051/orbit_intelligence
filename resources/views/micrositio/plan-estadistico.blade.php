@@ -35,9 +35,16 @@
             @if ($plan['documento']['titulo'])
                 <h2>{{ $plan['documento']['titulo'] }}</h2>
             @endif
+            @if ($plan['documento']['detalle'])
+                <p>{{ $plan['documento']['detalle'] }}</p>
+            @endif
             <p>
-                Fecha: @if ($plan['documento']['fecha'])<span @class(['pe-pending' => $plan['documento']['fecha'] === '[PENDIENTE]'])>{{ $plan['documento']['fecha'] }}</span>@endif
-                · Enlace: @if ($plan['documento']['enlace'])<span class="pe-pending">{{ $plan['documento']['enlace'] }}</span>@endif
+                @if ($plan['documento']['fecha'])
+                    Fecha: <span @class(['pe-pending' => $plan['documento']['fecha'] === '[PENDIENTE]'])>{{ $plan['documento']['fecha'] }}</span>
+                @endif
+                @if ($plan['documento']['enlace'])
+                    · Enlace: <span class="pe-pending">{{ $plan['documento']['enlace'] }}</span>
+                @endif
             </p>
         </div>
         @include('micrositio.plan-estadistico.acciones', ['ver' => $plan['documento']['acciones']['ver'], 'descarga' => $plan['documento']['acciones']['descarga'], 'nombre' => $plan['documento']['titulo'] ?: 'documento destacado'])

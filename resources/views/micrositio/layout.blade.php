@@ -74,7 +74,7 @@
                     $migas[] = ['nombre' => $seleccionado['nombre'], 'url' => null];
                 }
             } elseif (request()->routeIs('micrositio.plan-estadistico')) {
-                $migas[] = ['nombre' => 'Plan Estadístico', 'url' => null];
+                $migas[] = ['nombre' => 'Plan Estadístico Territorial del Meta', 'url' => null];
             } elseif (request()->routeIs('micrositio.geovisores.*')) {
                 $migas[] = ['nombre' => 'Geovisores', 'url' => request()->routeIs('micrositio.geovisores.show') ? route('micrositio.geovisores.index', [], false) : null];
                 if (request()->routeIs('micrositio.geovisores.show')) {

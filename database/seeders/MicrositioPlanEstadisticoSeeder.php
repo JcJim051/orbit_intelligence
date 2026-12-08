@@ -14,15 +14,16 @@ use Throwable;
 
 class MicrositioPlanEstadisticoSeeder extends Seeder
 {
-    private const INSTRUCTIVO = 'https://devx.meta.gov.co/media/centrodocumentacion/2024/03/04/I-PE-04_INSTRUCTIVO_PARA_EL_DESARROLLO_DEL_PLAN_ESTAD%C3%8DSTICO_DEPARTAMENTAL_V1.pdf';
-
-    private const METODOLOGIA = 'https://www.dane.gov.co/files/sen/planificacion/metodologia/metodologia-desarrollo-planes-estadisticos.pdf';
-
     private const PEN = 'http://sen.gov.co/conozca-el-sen/instrumentos/planificacion-articulacion-estadistica/plan-estadistico-nacional-2023-2027';
+
+    private const PDF = 'micrositio/plan-estadistico/documentos/plan-estadistico-territorial-meta-pet-2026-2028.pdf';
+
+    private const PAGINA_PET = 'https://meta.gov.co/pagina/plan-estadistico-territorial-del-meta/125';
 
     public function run(): void
     {
         $this->copiarImagen();
+        $this->copiarPdf();
         $plan = $this->rellenarPlan();
         $this->sembrarDocumentos();
         $this->asegurarMenu();
@@ -35,23 +36,43 @@ class MicrositioPlanEstadisticoSeeder extends Seeder
         $semilla = $this->semilla();
 
         if ($plan === null) {
-            return MicrositioPlanEstadistico::query()->create($semilla);
+            $plan = MicrositioPlanEstadistico::query()->create($semilla);
+            $this->clavesActualizadas = array_keys($semilla);
+            $this->agregarEnlaceOficial($plan);
+
+            return $plan->fresh() ?? $plan;
         }
 
+        $anterior = $this->semillaAnterior();
         $cambios = [];
 
         foreach ($semilla as $clave => $valor) {
-            if ($this->ausente($plan->getAttribute($clave)) && ! $this->ausente($valor)) {
+            $actual = $plan->getAttribute($clave);
+
+            if ($this->igual($actual, $valor)) {
+                continue;
+            }
+
+            $reemplazable = $this->ausente($actual) || (array_key_exists($clave, $anterior) && $this->igual($actual, $anterior[$clave]));
+
+            if ($reemplazable) {
                 $cambios[$clave] = $valor;
             }
         }
+
+        $this->clavesActualizadas = array_keys($cambios);
 
         if ($cambios !== []) {
             $plan->update($cambios);
         }
 
+        $this->agregarEnlaceOficial($plan);
+
         return $plan->fresh() ?? $plan;
     }
+
+    /** @var list<string> */
+    private array $clavesActualizadas = [];
 
     private function publicarHuecos(MicrositioPlanEstadistico $plan): void
     {
@@ -67,6 +88,11 @@ class MicrositioPlanEstadisticoSeeder extends Seeder
         $atributos = is_array($registros[0]['atributos'] ?? null) ? $registros[0]['atributos'] : [];
         $actuales = $plan->atributosPublicables();
         $cambio = false;
+
+        foreach ($this->clavesActualizadas as $clave) {
+            $atributos[$clave] = $actuales[$clave] ?? null;
+            $cambio = true;
+        }
 
         foreach ($actuales as $clave => $valor) {
             if ($this->ausente($atributos[$clave] ?? null) && ! $this->ausente($valor)) {
@@ -220,24 +246,70 @@ class MicrositioPlanEstadisticoSeeder extends Seeder
         return is_array($valor) && $valor === [];
     }
 
+    private function igual(mixed $actual, mixed $esperado): bool
+    {
+        if (is_array($actual) || is_array($esperado)) {
+            return json_encode($actual) === json_encode($esperado);
+        }
+
+        return $actual == $esperado;
+    }
+
+    private function agregarEnlaceOficial(MicrositioPlanEstadistico $plan): void
+    {
+        $url = self::PAGINA_PET;
+
+        if (! $this->responde($url)) {
+            return;
+        }
+
+        $enlaces = is_array($plan->enlaces) ? $plan->enlaces : [];
+
+        foreach ($enlaces as $enlace) {
+            if (($enlace['url'] ?? '') === $url) {
+                return;
+            }
+        }
+
+        $enlaces[] = [
+            'nombre' => 'Página oficial del PET — Gobernación del Meta',
+            'url' => $url,
+            'logo' => null,
+            'orden' => 7,
+            'visible' => true,
+        ];
+        $plan->update(['enlaces' => array_values($enlaces)]);
+        $this->clavesActualizadas[] = 'enlaces';
+    }
+
+    private function copiarPdf(): void
+    {
+        $destino = storage_path('app/public/'.self::PDF);
+        $origen = database_path('seeders/files/plan-estadistico-territorial-meta-pet-2026-2028.pdf');
+
+        if (! is_file($origen) || is_file($destino)) {
+            return;
+        }
+
+        if (! is_dir(dirname($destino))) {
+            mkdir(dirname($destino), 0755, true);
+        }
+
+        copy($origen, $destino);
+    }
+
     /**
+     * Valores de la semilla anterior. Si el campo sigue igual, se puede reemplazar.
+     *
      * @return array<string, mixed>
      */
-    private function semilla(): array
+    private function semillaAnterior(): array
     {
         return [
             'hero_titulo' => 'Plan Estadístico Departamental del Meta',
-            'hero_eyebrow' => 'Sistema Integral de Información Departamental · SIID',
             'hero_enfasis' => 'Departamental',
             'hero_definicion' => 'Conocer el territorio para decidir mejor: 29 municipios, una sola hoja de ruta estadística.',
-            'hero_imagen_path' => MicrositioPlanEstadistico::IMAGEN_RESPALDO,
-            'hero_imagen_alt' => 'Atardecer llanero en el río Meta',
-            'hero_credito' => 'Foto: «Atardecer llanero río Meta 01» · Jairo Alexis Torres Daza 22 · CC BY-SA 4.0 · Wikimedia Commons',
-            'mostrar_mapa' => true,
-            'documento_etiqueta' => 'Documento destacado',
             'documento_titulo' => 'Documento de formulación del PET — Plan Estadístico Departamental del Meta',
-            'documento_aprobacion' => 'Aprobado por el DANE',
-            'fases_titulo' => 'Metodología · Las cuatro fases del plan',
             'fases_fuente' => 'Fuente: I-PE-04 — Instructivo para el desarrollo del Plan Estadístico Departamental, Gráfica 2 (SIID 2021)',
             'fases' => [
                 ['titulo' => 'Formulación', 'descripcion' => '', 'orden' => 1],
@@ -277,13 +349,94 @@ class MicrositioPlanEstadisticoSeeder extends Seeder
                 ['titulo' => 'Registros administrativos', 'conteo' => null, 'detalle' => '', 'orden' => 2],
                 ['titulo' => 'Demanda de información', 'conteo' => null, 'detalle' => '', 'orden' => 3],
             ],
-            'sicode_texto' => 'Consultar SICODE — DANE',
-            'sicode_url' => 'https://inventariosen.dane.gov.co/ooee/consulta_ooee',
-            'gobernanza_titulo' => 'Comité técnico del SIID',
             'gobernanza_intro' => 'Instancia de trabajo permanente de las entidades que conforman el SIID.',
             'gobernanza_fuente' => 'Fuente: I-PE-04 — Instructivo para el desarrollo del Plan Estadístico Departamental',
             'gobernanza_caja_titulo' => 'Acto de creación, integrantes y sesiones',
             'gobernanza_caja_texto' => 'Por confirmar con la GIEE.',
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function semilla(): array
+    {
+        return [
+            'hero_titulo' => 'Plan Estadístico Territorial del Meta 2026–2028',
+            'hero_eyebrow' => 'Sistema Integral de Información Departamental · SIID',
+            'hero_enfasis' => '2026–2028',
+            'hero_definicion' => 'Primer plan estadístico del Meta: ordena, documenta y fortalece la información estadística departamental para decidir con evidencia.',
+            'hero_imagen_path' => MicrositioPlanEstadistico::IMAGEN_RESPALDO,
+            'hero_imagen_alt' => 'Atardecer llanero en el río Meta',
+            'hero_credito' => 'Foto: «Atardecer llanero río Meta 01» · Jairo Alexis Torres Daza 22 · CC BY-SA 4.0 · Wikimedia Commons',
+            'mostrar_mapa' => true,
+            'documento_etiqueta' => 'Documento destacado',
+            'documento_titulo' => 'Plan Estadístico Territorial del Meta (PET) 2026–2028',
+            'documento_aprobacion' => 'Aprobado por el DANE',
+            'documento_detalle' => 'Elaborado por el DAPD — Gerencia de Información y Estudios Económicos · Publicado en noviembre de 2026',
+            'documento_archivo_path' => self::PDF,
+            'documento_nombre_archivo' => 'plan-estadistico-territorial-meta-pet-2026-2028.pdf',
+            'fases_titulo' => 'Metodología · Las cuatro fases del plan',
+            'fases_fuente' => 'PET 2026–2028, p. 23. Metodología DANE-DIRPEN 2020.',
+            'fases' => [
+                ['titulo' => 'Formulación', 'descripcion' => '31 actores · 16 mesas técnicas · agosto 2025 – octubre 2026', 'orden' => 1],
+                ['titulo' => 'Implementación', 'descripcion' => '', 'orden' => 2],
+                ['titulo' => 'Seguimiento', 'descripcion' => '', 'orden' => 3],
+                ['titulo' => 'Evaluación', 'descripcion' => '', 'orden' => 4],
+            ],
+            'tarjetas' => [
+                ['clave' => 'diagnostico', 'numero' => '02', 'titulo' => 'Diagnóstico', 'orden' => 2, 'visible' => true],
+                ['clave' => 'inventario', 'numero' => '03', 'titulo' => 'Inventario de información estadística', 'orden' => 3, 'visible' => true],
+                ['clave' => 'accion', 'numero' => '04', 'titulo' => 'Plan de acción 2026–2028', 'orden' => 4, 'visible' => true],
+                ['clave' => 'marco', 'numero' => '05', 'titulo' => 'Marco jurídico', 'orden' => 5, 'visible' => true],
+                ['clave' => 'documentos', 'numero' => '06', 'titulo' => 'Documentos', 'orden' => 6, 'visible' => true],
+                ['clave' => 'comite', 'numero' => '07', 'titulo' => 'Comité interinstitucional de gestión de información', 'orden' => 7, 'visible' => true],
+                ['clave' => 'icet', 'numero' => '08', 'titulo' => 'ICET — Capacidad estadística territorial', 'orden' => 8, 'visible' => true],
+            ],
+            'diagnostico_items' => [
+                ['numero' => '1', 'titulo' => 'Problema central', 'texto' => 'La débil gestión y articulación de la información estadística del departamento del Meta para responder de manera oportuna, confiable, pertinente y estandarizada a las necesidades de información para la toma de decisiones.', 'orden' => 1],
+                ['numero' => '2', 'titulo' => '149 indicadores propios', 'texto' => '63 % con desagregación departamental y municipal.', 'orden' => 2],
+                ['numero' => '3', 'titulo' => 'Registros administrativos', 'texto' => 'Los RRAA no se aprovechan para generar estadísticas.', 'orden' => 3],
+                ['numero' => '4', 'titulo' => 'Aprovechamiento de RRAA', 'texto' => 'ICET: 0 en el Meta frente a 41 en el promedio nacional.', 'orden' => 4],
+            ],
+            'diagnostico_caja_titulo' => '',
+            'diagnostico_caja_texto' => '',
+            'diagnostico_fuente' => 'PET 2026–2028',
+            'diagnostico_archivo_path' => self::PDF,
+            'diagnostico_nombre_archivo' => 'plan-estadistico-territorial-meta-pet-2026-2028.pdf',
+            'normas_fuente' => 'PET 2026–2028, p. 15 y 40–41.',
+            'normas' => [
+                ['grupo' => 'Departamental', 'norma' => 'Ordenanza 1277 de 2024', 'anio' => '2024', 'descripcion' => 'Crea el Sistema Integral de Información Estadística y dicta otras disposiciones.', 'enlace' => '', 'orden' => 1],
+                ['grupo' => 'Departamental', 'norma' => 'Resolución 092 de 2025', 'anio' => '2025', 'descripcion' => 'Reglamenta el funcionamiento del SIID y las instancias de coordinación.', 'enlace' => '', 'orden' => 2],
+                ['grupo' => 'Departamental', 'norma' => 'Ordenanza 652 de 2008', 'anio' => '2008', 'descripcion' => 'Antecedente — Crea el Sistema Integral de Información Departamental (SIID), instancia de apoyo a la coordinación de la actividad estadística del Meta.', 'enlace' => '', 'orden' => 3],
+                ['grupo' => 'Departamental', 'norma' => 'Ordenanza 744 de 2010', 'anio' => '2010', 'descripcion' => 'Antecedente — Modifica la Ordenanza 652 de 2008.', 'enlace' => '', 'orden' => 4],
+                ['grupo' => 'Departamental', 'norma' => 'Acto de adopción del Plan Estadístico Territorial', 'anio' => '', 'descripcion' => '', 'enlace' => '', 'orden' => 5],
+                ['grupo' => 'Nacional', 'norma' => 'Ley 2335 de 2023', 'anio' => '2023', 'descripcion' => 'Disposiciones sobre las estadísticas oficiales y el Sistema Estadístico Nacional (SEN).', 'enlace' => '', 'orden' => 4],
+                ['grupo' => 'Nacional', 'norma' => 'Decreto 2404 de 2019', 'anio' => '2019', 'descripcion' => 'Reglamenta el SEN y define las obligaciones de sus miembros.', 'enlace' => '', 'orden' => 5],
+                ['grupo' => 'Nacional', 'norma' => 'Decreto 454 de 2020', 'anio' => '2020', 'descripcion' => 'Incorpora la política de gestión de información estadística al MIPG.', 'enlace' => '', 'orden' => 6],
+                ['grupo' => 'Nacional', 'norma' => 'Resolución 2337 de 2023', 'anio' => '2023', 'descripcion' => 'Adopta el Plan Estadístico Nacional (PEN) 2023-2027.', 'enlace' => '', 'orden' => 7],
+                ['grupo' => 'Nacional', 'norma' => 'Resolución 1118 de 2020', 'anio' => '2020', 'descripcion' => 'Expide la norma técnica de calidad NTC PE 1000:2020.', 'enlace' => '', 'orden' => 8],
+            ],
+            'inventario' => [
+                ['titulo' => 'Operaciones estadísticas', 'conteo' => 8, 'detalle' => "Instituto de Turismo del Meta — Ocupación hotelera\nInstituto de Turismo del Meta — Flujo de visitantes\nInstituto de Turismo del Meta — Gasto e impacto económico\nInstituto de Turismo del Meta — Percepción y sostenibilidad turística\nInstituto de Turismo del Meta — Oferta gastronómica\nInstituto de Turismo del Meta — Prevención ESCNNA\nHospital Departamental de Villavicencio — Gestión hospitalaria\nSecretaría de Competitividad y Desarrollo Económico — Impacto económico de eventos", 'fuente' => 'PET 2026–2028, p. 30 y anexo 2', 'orden' => 1],
+                ['titulo' => 'Registros administrativos', 'conteo' => 72, 'detalle' => '', 'fuente' => 'PET 2026–2028, p. 31–33 y anexo 3', 'orden' => 2],
+                ['titulo' => 'Demandas de información insatisfechas', 'conteo' => 39, 'detalle' => '', 'fuente' => 'PET 2026–2028, p. 34–36', 'orden' => 3],
+            ],
+            'plan_lineas' => [
+                ['numero' => '1', 'titulo' => 'Cultura y capacidades', 'texto' => '', 'orden' => 1],
+                ['numero' => '2', 'titulo' => 'Articulación del ecosistema', 'texto' => '', 'orden' => 2],
+                ['numero' => '3', 'titulo' => 'Producción y calidad', 'texto' => '', 'orden' => 3],
+                ['numero' => '4', 'titulo' => 'Información para decidir y fortalecer el SIID', 'texto' => '', 'orden' => 4],
+            ],
+            'plan_resumen' => '3 objetivos específicos · 7 estrategias · 21 acciones',
+            'plan_bpin' => 'Proyecto BPIN 2024005500096 — $600 millones (2027)',
+            'sicode_texto' => 'Consultar SICODE — DANE',
+            'sicode_url' => 'https://inventariosen.dane.gov.co/ooee/consulta_ooee',
+            'gobernanza_titulo' => 'Comité interinstitucional de gestión de información',
+            'gobernanza_intro' => 'Sesión anual de seguimiento del PET (p. 50).',
+            'gobernanza_fuente' => 'PET 2026–2028, p. 50.',
+            'gobernanza_caja_titulo' => 'Acto e integrantes',
+            'gobernanza_caja_texto' => '',
             'icet_visible' => true,
             'icet_titulo' => 'ICET — Capacidad estadística territorial',
             'icet_anio_base' => 2023,
@@ -321,6 +474,7 @@ class MicrositioPlanEstadisticoSeeder extends Seeder
             ['nombre' => 'Visor ICET — DANE', 'url' => 'https://sitios.dane.gov.co/VisorICET', 'orden' => 4],
             ['nombre' => 'Datos Abiertos Colombia', 'url' => 'https://www.datos.gov.co/', 'orden' => 5],
             ['nombre' => 'TerriData — DNP', 'url' => 'https://terridata.dnp.gov.co/', 'orden' => 6],
+            ['nombre' => 'Página oficial del PET — Gobernación del Meta', 'url' => self::PAGINA_PET, 'orden' => 7],
         ];
 
         $validos = [];
@@ -347,13 +501,14 @@ class MicrositioPlanEstadisticoSeeder extends Seeder
      */
     private function documentos(): array
     {
+        $archivo = '/storage/'.self::PDF;
+
         return [
-            ['tipo' => 'Plan Estadístico', 'titulo' => 'I-PE-04 — Instructivo para el desarrollo del Plan Estadístico Departamental', 'fecha' => '2024-03-04', 'resumen' => 'Versión 01 · 43 páginas', 'enlace' => self::INSTRUCTIVO, 'es_ejemplo' => false, 'orden' => 100],
-            ['tipo' => 'Plan Estadístico', 'titulo' => 'Anexo 1 — Plan de acción', 'fecha' => '2024-03-04', 'resumen' => 'Incluido en el I-PE-04', 'enlace' => self::INSTRUCTIVO, 'es_ejemplo' => false, 'orden' => 110],
-            ['tipo' => 'Plan Estadístico', 'titulo' => 'Anexo 2 — Batería de indicadores', 'fecha' => '2024-03-04', 'resumen' => 'Incluido en el I-PE-04', 'enlace' => self::INSTRUCTIVO, 'es_ejemplo' => false, 'orden' => 120],
-            ['tipo' => 'Plan Estadístico', 'titulo' => 'Metodología para el desarrollo de planes estadísticos', 'fecha' => '2020-10-01', 'resumen' => 'DANE · octubre 2020', 'enlace' => self::METODOLOGIA, 'es_ejemplo' => false, 'orden' => 130],
-            ['tipo' => 'Plan Estadístico', 'titulo' => 'Plan Estadístico Nacional (PEN) 2023-2027', 'fecha' => '2023-01-01', 'resumen' => 'DANE · Resolución 2337 de 2023', 'enlace' => self::PEN, 'es_ejemplo' => false, 'orden' => 140],
-            ['tipo' => 'Plan Estadístico', 'titulo' => 'Informes de avance y presentaciones', 'fecha' => '2024-03-04', 'resumen' => 'Por confirmar con la GIEE', 'enlace' => null, 'es_ejemplo' => false, 'orden' => 150],
+            ['tipo' => 'Plan Estadístico', 'titulo' => 'Plan Estadístico Territorial del Meta (PET) 2026–2028', 'fecha' => '2026-11-01', 'resumen' => 'Documento técnico · noviembre de 2026', 'enlace' => $archivo, 'es_ejemplo' => false, 'orden' => 10],
+            ['tipo' => 'Plan Estadístico', 'titulo' => 'Anexo 1 — Inventario de indicadores propios y de uso', 'fecha' => '2026-11-01', 'resumen' => '149 indicadores · incluido en el PET', 'enlace' => $archivo, 'es_ejemplo' => false, 'orden' => 11],
+            ['tipo' => 'Plan Estadístico', 'titulo' => 'Anexo 2 — Inventario de operaciones estadísticas', 'fecha' => '2026-11-01', 'resumen' => 'Incluido en el PET', 'enlace' => $archivo, 'es_ejemplo' => false, 'orden' => 12],
+            ['tipo' => 'Plan Estadístico', 'titulo' => 'Anexo 3 — Inventario de registros administrativos', 'fecha' => '2026-11-01', 'resumen' => '72 registros · incluido en el PET', 'enlace' => $archivo, 'es_ejemplo' => false, 'orden' => 13],
+            ['tipo' => 'Plan Estadístico', 'titulo' => 'Anexo 4 — Indicadores de otros actores', 'fecha' => '2026-11-01', 'resumen' => 'Incluido en el PET', 'enlace' => $archivo, 'es_ejemplo' => false, 'orden' => 14],
         ];
     }
 }

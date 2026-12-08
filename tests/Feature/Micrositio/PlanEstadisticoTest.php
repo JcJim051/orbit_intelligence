@@ -34,21 +34,24 @@ test('la página publica el diseño del plan, el menú y no incluye glosario', f
         ->assertSee('class="wrap breadcrumbs"', false)
         ->assertSee('href="/micrositio/plan-estadistico"', false)
         ->assertSee('Sistema Integral de Información Departamental · SIID')
-        ->assertSee('Plan Estadístico', false)
-        ->assertSee('Departamental', false)
-        ->assertSee('29 municipios, una sola hoja de ruta estadística')
+        ->assertSee('Plan Estadístico Territorial del Meta', false)
+        ->assertSee('2026–2028', false)
+        ->assertSee('Primer plan estadístico del Meta')
         ->assertSee('Mapa de los 29 municipios del Meta', false)
-        ->assertSee('Documento destacado')
-        ->assertSee('Metodología · Las cuatro fases del plan')
-        ->assertSeeInOrder(['Formulación', 'Implementación', 'Seguimiento', 'Evaluación'])
-        ->assertSee('Ecosistema de datos')
-        ->assertSee('Ordenanza 652 de 2008')
+        ->assertSee('Aprobado por el DANE')
+        ->assertSee('plan-estadistico-territorial-meta-pet-2026-2028.pdf', false)
+        ->assertSee('31 actores · 16 mesas técnicas')
+        ->assertSee('149 indicadores propios')
+        ->assertSee('Ordenanza 1277 de 2024')
+        ->assertSee('Antecedente —')
         ->assertSee('Ley 2335 de 2023')
         ->assertSee('Resolución 1118 de 2020')
-        ->assertSee('I-PE-04 — Instructivo para el desarrollo del Plan Estadístico Departamental')
-        ->assertSee('Comité técnico del SIID')
+        ->assertSee('Comité interinstitucional de gestión de información')
+        ->assertSee('2024005500096')
+        ->assertSee('data-inventario', false)
+        ->assertSee('hotelera')
         ->assertSeeInOrder(['54', '58'])
-        ->assertSee('Enlaces de interés')
+        ->assertSee('Página oficial del PET — Gobernación del Meta')
         ->assertSee('[PENDIENTE]')
         ->assertDontSee('Glosario')
         ->assertDontSee('id="video"', false)
@@ -64,6 +67,11 @@ test('el seeder no pisa un texto ya editado y se puede ejecutar dos veces', func
 
     expect($plan->fresh()->hero_titulo)->toBe('Título editado en Filament')
         ->and(MicrositioPublicacion::query()->where('tipo', 'Plan Estadístico')->count())->toBe($conteo);
+
+    $plan->update(['hero_titulo' => 'Plan Estadístico Departamental del Meta']);
+    $this->seed(MicrositioPlanEstadisticoSeeder::class);
+
+    expect($plan->fresh()->hero_titulo)->toBe('Plan Estadístico Territorial del Meta 2026–2028');
 });
 
 test('la vista previa muestra el borrador y publicar lo refleja', function () {

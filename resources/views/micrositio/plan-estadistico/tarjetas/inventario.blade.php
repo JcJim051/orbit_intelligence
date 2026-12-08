@@ -6,12 +6,15 @@
                     <button type="button" class="pe-conteo-boton" data-inventario data-titulo="{{ $item['titulo'] }}">{{ $item['conteo'] }}<span class="pe-sr-only"> {{ $item['titulo'] }}. Ver detalle.</span></button>
                     <script type="application/json" data-inventario-detalle>@json($item['detalle'])</script>
                 </div>
-            @elseif ($item['conteo'] === 0)
-                <b>0</b>
+            @elseif ($item['conteo'] !== null)
+                <b>{{ $item['conteo'] }}</b>
             @else
                 <b>—</b>
             @endif
             <span>{{ $item['titulo'] }}</span>
+            @if ($item['fuente'])
+                <small>{{ $item['fuente'] }}</small>
+            @endif
             @if ($item['pendiente'])
                 <small class="pe-pending">{{ $item['pendiente'] }}</small>
             @endif

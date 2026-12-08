@@ -51,6 +51,7 @@ class PlanEstadisticoMicrositio
                     $this->texto($atributos['documento_aprobacion'] ?? '', false),
                 ),
                 'titulo' => $this->texto($atributos['documento_titulo'] ?? '', $mostrar),
+                'detalle' => $this->texto($atributos['documento_detalle'] ?? '', false),
                 'fecha' => $this->fecha(is_string($atributos['documento_fecha'] ?? null) ? $atributos['documento_fecha'] : null, $mostrar),
                 'enlace' => $documento['ver'] === null && $documento['descarga'] === null ? ($mostrar ? '[PENDIENTE]' : null) : null,
                 'acciones' => $documento,
@@ -121,10 +122,11 @@ class PlanEstadisticoMicrositio
             $definidas = [
                 ['clave' => 'diagnostico', 'numero' => '02', 'titulo' => 'Diagnóstico', 'orden' => 2, 'visible' => true],
                 ['clave' => 'inventario', 'numero' => '03', 'titulo' => 'Inventario de información estadística', 'orden' => 3, 'visible' => true],
-                ['clave' => 'marco', 'numero' => '04', 'titulo' => 'Marco jurídico', 'orden' => 4, 'visible' => true],
-                ['clave' => 'documentos', 'numero' => '05', 'titulo' => 'Documentos', 'orden' => 5, 'visible' => true],
-                ['clave' => 'comite', 'numero' => '06', 'titulo' => 'Comité técnico del SIID', 'orden' => 6, 'visible' => true],
-                ['clave' => 'icet', 'numero' => '07', 'titulo' => 'ICET — Capacidad estadística territorial', 'orden' => 7, 'visible' => true],
+                ['clave' => 'accion', 'numero' => '04', 'titulo' => 'Plan de acción 2026–2028', 'orden' => 4, 'visible' => true],
+                ['clave' => 'marco', 'numero' => '05', 'titulo' => 'Marco jurídico', 'orden' => 5, 'visible' => true],
+                ['clave' => 'documentos', 'numero' => '06', 'titulo' => 'Documentos', 'orden' => 6, 'visible' => true],
+                ['clave' => 'comite', 'numero' => '07', 'titulo' => 'Comité interinstitucional de gestión de información', 'orden' => 7, 'visible' => true],
+                ['clave' => 'icet', 'numero' => '08', 'titulo' => 'ICET — Capacidad estadística territorial', 'orden' => 8, 'visible' => true],
             ];
         }
 
@@ -146,7 +148,7 @@ class PlanEstadisticoMicrositio
                 'clave' => $clave,
                 'numero' => (string) ($tarjeta['numero'] ?? ''),
                 'titulo' => $this->texto($tarjeta['titulo'] ?? '', $mostrar) ?? '',
-                'ancho' => in_array($clave, ['marco', 'icet'], true) ? 7 : (in_array($clave, ['documentos', 'comite'], true) ? 5 : 6),
+                'ancho' => $clave === 'accion' ? 12 : (in_array($clave, ['marco', 'icet'], true) ? 7 : (in_array($clave, ['documentos', 'comite'], true) ? 5 : 6)),
                 'oscura' => $clave === 'icet',
                 'contenido' => $contenido,
             ];
@@ -176,6 +178,11 @@ class PlanEstadisticoMicrositio
             'inventario' => [
                 'items' => $this->inventario(is_array($atributos['inventario'] ?? null) ? $atributos['inventario'] : [], $mostrar),
                 'sicode' => $this->enlaceConTexto($atributos['sicode_url'] ?? null, $atributos['sicode_texto'] ?? null),
+            ],
+            'accion' => [
+                'lineas' => $this->items(is_array($atributos['plan_lineas'] ?? null) ? $atributos['plan_lineas'] : [], $mostrar),
+                'resumen' => $this->texto($atributos['plan_resumen'] ?? '', $mostrar),
+                'bpin' => $this->texto($atributos['plan_bpin'] ?? '', $mostrar),
             ],
             'marco' => [
                 'grupos' => $this->normas(is_array($atributos['normas'] ?? null) ? $atributos['normas'] : [], $mostrar),
@@ -290,10 +297,11 @@ class PlanEstadisticoMicrositio
                 continue;
             }
 
+            $texto = trim((string) ($fila['texto'] ?? ''));
             $items[] = [
                 'numero' => trim((string) ($fila['numero'] ?? '')) !== '' ? (string) $fila['numero'] : (string) ($indice + 1),
                 'titulo' => $titulo,
-                'texto' => $this->texto($fila['texto'] ?? '', $mostrar),
+                'texto' => $texto === '' ? null : $this->texto($texto, $mostrar),
             ];
         }
 
@@ -315,9 +323,10 @@ class PlanEstadisticoMicrositio
                 continue;
             }
 
+            $descripcion = trim((string) ($fila['descripcion'] ?? ''));
             $fases[] = [
                 'titulo' => $titulo,
-                'descripcion' => $this->texto($fila['descripcion'] ?? '', $mostrar),
+                'descripcion' => $descripcion === '' ? null : $this->texto($descripcion, $mostrar),
             ];
         }
 
@@ -406,16 +415,13 @@ class PlanEstadisticoMicrositio
             $conteo = is_numeric($fila['conteo'] ?? null) ? (int) $fila['conteo'] : null;
             $detalle = $this->lineas((string) ($fila['detalle'] ?? ''));
 
-            if ($conteo !== null && $conteo > 0 && $detalle === [] && $mostrar) {
-                $detalle = ['[PENDIENTE]'];
-            }
-
             $tarjetas[] = [
                 'titulo' => $titulo,
                 'conteo' => $conteo,
-                'es_enlace' => $conteo !== null && $conteo > 0,
+                'es_enlace' => $conteo !== null && $conteo > 0 && $detalle !== [],
                 'pendiente' => $conteo === null && $mostrar ? '[PENDIENTE]' : null,
                 'detalle' => $detalle,
+                'fuente' => $this->texto($fila['fuente'] ?? '', false),
             ];
         }
 
@@ -573,19 +579,23 @@ class PlanEstadisticoMicrositio
 
     private function urlArchivo(?string $path, string $cual, bool $preview, bool $inline): ?string
     {
-        if (! $this->rutaLocal($path)) {
+        if ($inline && is_string($path) && strtolower(pathinfo($path, PATHINFO_EXTENSION)) !== 'pdf') {
             return null;
         }
 
-        if ($inline && strtolower(pathinfo((string) $path, PATHINFO_EXTENSION)) !== 'pdf') {
-            return null;
+        if ($this->rutaLocal($path)) {
+            return route('micrositio.plan-estadistico.archivo', array_filter([
+                'cual' => $cual,
+                'preview' => $preview ? 1 : null,
+                'inline' => $inline ? 1 : null,
+            ]));
         }
 
-        return route('micrositio.plan-estadistico.archivo', array_filter([
-            'cual' => $cual,
-            'preview' => $preview ? 1 : null,
-            'inline' => $inline ? 1 : null,
-        ]));
+        if (is_string($path) && str_starts_with($path, 'micrositio/') && ! str_contains($path, '..') && Storage::disk('public')->exists($path)) {
+            return Storage::disk('public')->url($path);
+        }
+
+        return null;
     }
 
     private function rutaLocal(?string $path): bool

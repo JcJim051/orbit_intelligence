@@ -94,6 +94,7 @@ class MicrositioPlanEstadisticoResource extends MicrositioResource
                 Tab::make('Tarjetas')->schema(static::camposTarjetas()),
                 Tab::make('Diagnóstico')->schema(static::camposDiagnostico()),
                 Tab::make('Inventario')->schema(static::camposInventario()),
+                Tab::make('Plan de acción')->schema(static::camposPlan()),
                 Tab::make('Marco jurídico')->schema(static::camposNormas()),
                 Tab::make('Comité')->schema(static::camposGobernanza()),
                 Tab::make('ICET')->schema(static::camposIcet()),
@@ -109,7 +110,7 @@ class MicrositioPlanEstadisticoResource extends MicrositioResource
         return [
             TextInput::make('hero_eyebrow')->label('Antetítulo')->maxLength(180)->columnSpanFull(),
             TextInput::make('hero_titulo')->label('Título')->required()->maxLength(180)->columnSpanFull(),
-            TextInput::make('hero_enfasis')->label('Palabra destacada en verde')->maxLength(80)->helperText('Si está dentro del título, se pinta de verde. Ejemplo: Departamental.'),
+            TextInput::make('hero_enfasis')->label('Palabra destacada en verde')->maxLength(80)->helperText('Si está dentro del título, se pinta de verde. Ejemplo: 2026–2028.'),
             Textarea::make('hero_definicion')->label('Subtítulo')->rows(3)->columnSpanFull(),
             Toggle::make('mostrar_mapa')->label('Mostrar el mapa de los 29 municipios')->default(true),
             FileUpload::make('hero_imagen_path')->label('Foto de fondo')->disk('public')->directory('micrositio/plan-estadistico')->image()->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])->maxSize(5120)->columnSpanFull(),
@@ -124,10 +125,11 @@ class MicrositioPlanEstadisticoResource extends MicrositioResource
         return [
             TextInput::make('documento_etiqueta')->label('Rótulo')->maxLength(120),
             TextInput::make('documento_aprobacion')->label('Línea de aprobación')->maxLength(180),
+            TextInput::make('documento_detalle')->label('Línea secundaria')->maxLength(255)->columnSpanFull(),
             TextInput::make('documento_titulo')->label('Título')->required()->maxLength(255)->columnSpanFull(),
-            DatePicker::make('documento_fecha')->label('Fecha')->native(false)->displayFormat('d/m/Y'),
+            DatePicker::make('documento_fecha')->label('Fecha del acto de aprobación')->native(false)->displayFormat('d/m/Y')->helperText('Vacío se muestra como [PENDIENTE].'),
             TextInput::make('documento_enlace')->label('Enlace')->url()->nullable()->maxLength(500)->columnSpanFull(),
-            FileUpload::make('documento_archivo_path')->label('Archivo')->disk('local')->directory('micrositio/plan-estadistico/documentos')->visibility('private')->acceptedFileTypes(['application/pdf'])->maxSize(10240)->storeFileNamesIn('documento_nombre_archivo')->columnSpanFull(),
+            FileUpload::make('documento_archivo_path')->label('Archivo')->disk('public')->directory('micrositio/plan-estadistico/documentos')->acceptedFileTypes(['application/pdf'])->maxSize(20480)->storeFileNamesIn('documento_nombre_archivo')->columnSpanFull(),
         ];
     }
 
@@ -166,6 +168,7 @@ class MicrositioPlanEstadisticoResource extends MicrositioResource
                 Select::make('clave')->label('Bloque')->required()->native(false)->options([
                     'diagnostico' => 'Diagnóstico',
                     'inventario' => 'Inventario',
+                    'accion' => 'Plan de acción',
                     'marco' => 'Marco jurídico',
                     'documentos' => 'Documentos',
                     'comite' => 'Comité',
@@ -194,7 +197,7 @@ class MicrositioPlanEstadisticoResource extends MicrositioResource
             TextInput::make('diagnostico_fuente')->label('Fuente')->maxLength(255)->columnSpanFull(),
             Textarea::make('diagnostico_texto')->label('Texto adicional')->rows(3)->columnSpanFull(),
             TextInput::make('diagnostico_enlace')->label('Enlace del documento')->url()->nullable()->maxLength(500)->columnSpanFull(),
-            FileUpload::make('diagnostico_archivo_path')->label('Documento')->disk('local')->directory('micrositio/plan-estadistico/documentos')->acceptedFileTypes(['application/pdf'])->maxSize(10240)->storeFileNamesIn('diagnostico_nombre_archivo')->columnSpanFull(),
+            FileUpload::make('diagnostico_archivo_path')->label('Documento')->disk('public')->directory('micrositio/plan-estadistico/documentos')->acceptedFileTypes(['application/pdf'])->maxSize(20480)->storeFileNamesIn('diagnostico_nombre_archivo')->columnSpanFull(),
         ];
     }
 
@@ -206,10 +209,26 @@ class MicrositioPlanEstadisticoResource extends MicrositioResource
             TextInput::make('sicode_url')->label('Enlace SICODE')->url()->nullable()->maxLength(500),
             Repeater::make('inventario')->label('Subtarjetas')->schema([
                 TextInput::make('titulo')->label('Título')->required()->maxLength(160)->columnSpanFull(),
-                TextInput::make('conteo')->label('Cantidad')->numeric()->minValue(0)->nullable()->helperText('Vacío se muestra como [PENDIENTE]. Mayor que cero abre el detalle.'),
+                TextInput::make('conteo')->label('Cantidad')->numeric()->minValue(0)->nullable()->helperText('Vacío se muestra como [PENDIENTE]. Si hay detalle, la cantidad abre la lista.'),
+                TextInput::make('fuente')->label('Fuente')->maxLength(180),
                 TextInput::make('orden')->label('Orden')->numeric()->minValue(0)->default(0),
                 Textarea::make('detalle')->label('Detalle')->rows(3)->columnSpanFull()->helperText('Una línea por registro.'),
             ])->columns(2)->columnSpanFull()->addActionLabel('Agregar subtarjeta')->collapsible(),
+        ];
+    }
+
+    /** @return list<mixed> */
+    private static function camposPlan(): array
+    {
+        return [
+            TextInput::make('plan_resumen')->label('Resumen')->maxLength(180)->columnSpanFull(),
+            TextInput::make('plan_bpin')->label('Proyecto de inversión')->maxLength(180)->columnSpanFull(),
+            Repeater::make('plan_lineas')->label('Líneas')->schema([
+                TextInput::make('numero')->label('Número')->maxLength(8),
+                TextInput::make('titulo')->label('Línea')->required()->maxLength(180),
+                Textarea::make('texto')->label('Texto')->rows(2)->columnSpanFull(),
+                TextInput::make('orden')->label('Orden')->numeric()->minValue(0)->default(0),
+            ])->columnSpanFull()->addActionLabel('Agregar línea')->collapsible(),
         ];
     }
 
