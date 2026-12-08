@@ -1055,7 +1055,15 @@ main:has(.pe-pagina) { background: #e9eef2; }
 .pe-normas div > div { padding: 8px 0; border-top: 1px solid #e6eaed; }
 .pe-normas b { display: block; color: #212f3c; font-size: .92rem; }
 .pe-normas span { color: var(--muted); font-size: .8rem; }
-.pe-docs a, .pe-docs > div { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid #e6eaed; color: inherit; text-decoration: none; }
+#documentos { scroll-margin-top: 96px; }
+.pe-doc-buscar { display: flex; gap: 8px; margin: 0 0 12px; }
+.pe-doc-buscar input { flex: 1; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid #c5ced6; border-radius: 8px; font: inherit; }
+.pe-docs { min-height: var(--pe-docs-alto, 14.4rem); }
+.pe-docs a, .pe-docs > div { display: flex; gap: 12px; align-items: center; min-height: 3.6rem; padding: 8px 0; border-top: 1px solid #e6eaed; color: inherit; text-decoration: none; }
+.pe-pager { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; }
+.pe-pager a, .pe-pager span { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 10px; border-radius: 8px; color: #212f3c; font-family: var(--font-heading); font-weight: 700; text-decoration: none; }
+.pe-pager a[aria-current="page"] { background: #008c3a; color: #fff; }
+.pe-pager span[aria-disabled="true"] { color: #9aa6b2; }
 .pe-docs .pe-file { flex-basis: 32px; width: 32px; height: 40px; }
 .pe-icet-cifra { display: flex; gap: 14px; align-items: baseline; margin: 0 0 12px; font-family: var(--font-heading); font-weight: 700; }
 .pe-icet-cifra b { font-size: 4rem; line-height: 1; }

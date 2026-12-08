@@ -32,6 +32,7 @@ class MicrositioPlanEstadistico extends Model
         'fases_fuente',
         'fases',
         'tarjetas',
+        'documentos_por_pagina',
         'diagnostico_items',
         'diagnostico_texto',
         'diagnostico_caja_titulo',
@@ -110,6 +111,7 @@ class MicrositioPlanEstadistico extends Model
             'mostrar_pendientes' => 'boolean',
             'icet_anio_base' => 'integer',
             'icet_anio_comparado' => 'integer',
+            'documentos_por_pagina' => 'integer',
         ];
     }
 
@@ -135,7 +137,7 @@ class MicrositioPlanEstadistico extends Model
             'documento_fecha' => $this->documento_fecha?->toDateString(),
             'fases', 'tarjetas', 'diagnostico_items', 'normas', 'inventario', 'plan_lineas', 'icet_figuras', 'enlaces' => array_values(is_array($valor) ? $valor : []),
             'mostrar_mapa', 'icet_visible', 'mostrar_pendientes' => (bool) $valor,
-            'icet_anio_base', 'icet_anio_comparado' => $valor === null ? null : (int) $valor,
+            'icet_anio_base', 'icet_anio_comparado', 'documentos_por_pagina' => $valor === null ? null : (int) $valor,
             default => $valor,
         };
     }

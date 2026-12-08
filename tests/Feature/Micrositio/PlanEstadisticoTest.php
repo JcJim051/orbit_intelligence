@@ -115,3 +115,27 @@ test('el video permanece oculto hasta que hay una url y los enlaces vacíos no s
         ->assertSee('Video del plan')
         ->assertDontSee('Enlaces de interés');
 });
+
+test('los documentos se paginan de a cuatro y la búsqueda filtra sin coincidencias', function () {
+    $this->get(route('micrositio.plan-estadistico'))
+        ->assertOk()
+        ->assertSee('doc_page=2#documentos', false)
+        ->assertSee('placeholder="Buscar documento…"', false)
+        ->assertDontSee('Anexo 4 — Indicadores de otros actores');
+
+    $this->get(route('micrositio.plan-estadistico', ['doc_page' => 2]))
+        ->assertOk()
+        ->assertSee('Anexo 4 — Indicadores de otros actores')
+        ->assertDontSee('Anexo 1 — Inventario de indicadores propios y de uso')
+        ->assertSee('aria-current="page"', false);
+
+    $this->get(route('micrositio.plan-estadistico', ['doc_q' => 'estadistico']))
+        ->assertOk()
+        ->assertSee('Plan Estadístico Territorial del Meta (PET) 2026–2028')
+        ->assertDontSee('Anexo 3 — Inventario de registros administrativos');
+
+    $this->get(route('micrositio.plan-estadistico', ['doc_q' => 'zzzz']))
+        ->assertOk()
+        ->assertSee('No hay documentos que coincidan')
+        ->assertDontSee('Anexo 1 — Inventario de indicadores propios y de uso');
+});

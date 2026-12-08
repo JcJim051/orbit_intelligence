@@ -453,6 +453,7 @@ class MicrositioPlanEstadisticoSeeder extends Seeder
             'enlaces_titulo' => 'Enlaces de interés',
             'enlaces_subtitulo' => 'Sistema Estadístico Nacional',
             'enlaces' => $this->enlaces(),
+            'documentos_por_pagina' => 4,
             'mostrar_pendientes' => true,
         ];
     }

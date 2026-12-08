@@ -25,7 +25,12 @@ class PlanEstadisticoController extends Controller
 
         return view('micrositio.plan-estadistico', [
             'contenido' => $contenido,
-            'plan' => $this->plan->presentar($preview, $contenido['publicaciones']),
+            'plan' => $this->plan->presentar(
+                $preview,
+                $contenido['publicaciones'],
+                mb_substr(trim((string) $request->query('doc_q', '')), 0, 120),
+                max(1, (int) $request->query('doc_page', 1)),
+            ),
         ]);
     }
 

@@ -164,6 +164,7 @@ class MicrositioPlanEstadisticoResource extends MicrositioResource
     private static function camposTarjetas(): array
     {
         return [
+            TextInput::make('documentos_por_pagina')->label('Documentos por página')->numeric()->minValue(1)->maxValue(50)->default(4)->helperText('Cuántos documentos muestra la tarjeta antes de pasar a la siguiente página.'),
             Repeater::make('tarjetas')->label('Tarjetas numeradas')->schema([
                 Select::make('clave')->label('Bloque')->required()->native(false)->options([
                     'diagnostico' => 'Diagnóstico',

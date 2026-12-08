@@ -12,7 +12,7 @@ class PlanEstadisticoMicrositio
      * @param  list<array<string, mixed>>  $publicaciones
      * @return array<string, mixed>
      */
-    public function presentar(bool $preview, array $publicaciones): array
+    public function presentar(bool $preview, array $publicaciones, string $busqueda = '', int $pagina = 1): array
     {
         $atributos = $this->atributos($preview);
         $mostrar = (bool) ($atributos['mostrar_pendientes'] ?? true);
@@ -62,7 +62,7 @@ class PlanEstadisticoMicrositio
                 'items' => $this->fases(is_array($atributos['fases'] ?? null) ? $atributos['fases'] : [], $mostrar),
             ],
             'video' => $this->video($atributos, $mostrar),
-            'tarjetas' => $this->tarjetas($atributos, $mostrar, $publicaciones, $diagnosticoArchivo),
+            'tarjetas' => $this->tarjetas($atributos, $mostrar, $publicaciones, $diagnosticoArchivo, $preview, $busqueda, $pagina),
             'enlaces' => [
                 'titulo' => $this->texto($atributos['enlaces_titulo'] ?? '', false),
                 'subtitulo' => $this->texto($atributos['enlaces_subtitulo'] ?? '', false),
@@ -114,7 +114,7 @@ class PlanEstadisticoMicrositio
      * @param  array{ver: ?array<string, mixed>, descarga: ?array<string, mixed>}  $diagnosticoArchivo
      * @return list<array<string, mixed>>
      */
-    private function tarjetas(array $atributos, bool $mostrar, array $publicaciones, array $diagnosticoArchivo): array
+    private function tarjetas(array $atributos, bool $mostrar, array $publicaciones, array $diagnosticoArchivo, bool $preview, string $busqueda, int $pagina): array
     {
         $definidas = $this->ordenar(is_array($atributos['tarjetas'] ?? null) ? $atributos['tarjetas'] : []);
 
@@ -138,7 +138,7 @@ class PlanEstadisticoMicrositio
             }
 
             $clave = (string) ($tarjeta['clave'] ?? '');
-            $contenido = $this->contenidoTarjeta($clave, $atributos, $mostrar, $publicaciones, $diagnosticoArchivo);
+            $contenido = $this->contenidoTarjeta($clave, $atributos, $mostrar, $publicaciones, $diagnosticoArchivo, $preview, $busqueda, $pagina);
 
             if ($contenido === null) {
                 continue;
@@ -163,7 +163,7 @@ class PlanEstadisticoMicrositio
      * @param  array{ver: ?array<string, mixed>, descarga: ?array<string, mixed>}  $diagnosticoArchivo
      * @return array<string, mixed>|null
      */
-    private function contenidoTarjeta(string $clave, array $atributos, bool $mostrar, array $publicaciones, array $diagnosticoArchivo): ?array
+    private function contenidoTarjeta(string $clave, array $atributos, bool $mostrar, array $publicaciones, array $diagnosticoArchivo, bool $preview, string $busqueda, int $pagina): ?array
     {
         return match ($clave) {
             'diagnostico' => [
@@ -188,7 +188,7 @@ class PlanEstadisticoMicrositio
                 'grupos' => $this->normas(is_array($atributos['normas'] ?? null) ? $atributos['normas'] : [], $mostrar),
                 'fuente' => $this->texto($atributos['normas_fuente'] ?? '', $mostrar),
             ],
-            'documentos' => ['items' => $this->documentos($publicaciones)],
+            'documentos' => $this->paginaDocumentos($publicaciones, $busqueda, $pagina, (int) ($atributos['documentos_por_pagina'] ?? 4), $preview),
             'comite' => [
                 'intro' => $this->texto($atributos['gobernanza_intro'] ?? '', $mostrar),
                 'fuente' => $this->texto($atributos['gobernanza_fuente'] ?? '', $mostrar),
@@ -389,12 +389,65 @@ class PlanEstadisticoMicrositio
             $items[] = [
                 'titulo' => (string) ($publicacion['titulo'] ?? ''),
                 'resumen' => trim((string) ($publicacion['resumen'] ?? '')),
+                'grupo' => trim((string) ($publicacion['grupo'] ?? '')),
                 'url' => $acciones['ver']['url'] ?? $acciones['descarga']['url'] ?? null,
                 'externo' => (bool) ($acciones['ver']['externo'] ?? $acciones['descarga']['externo'] ?? false),
             ];
         }
 
         return $items;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $publicaciones
+     * @return array<string, mixed>
+     */
+    private function paginaDocumentos(array $publicaciones, string $busqueda, int $pagina, int $porPagina, bool $preview): array
+    {
+        $porPagina = max(1, min(50, $porPagina > 0 ? $porPagina : 4));
+        $todos = $this->documentos($publicaciones);
+        $consulta = $this->sinAcentos(mb_strtolower(trim($busqueda)));
+        $filtrados = $consulta === '' ? $todos : array_values(array_filter($todos, function (array $documento) use ($consulta): bool {
+            $texto = $this->sinAcentos(mb_strtolower($documento['titulo'].' '.$documento['resumen'].' '.$documento['grupo']));
+
+            return str_contains($texto, $consulta);
+        }));
+        $paginas = max(1, (int) ceil(max(1, count($filtrados)) / $porPagina));
+        if ($filtrados === []) {
+            $paginas = 1;
+        }
+        $pagina = min(max(1, $pagina), $paginas);
+        $texto = trim($busqueda);
+
+        return [
+            'items' => array_slice($filtrados, ($pagina - 1) * $porPagina, $porPagina),
+            'pagina' => $pagina,
+            'paginas' => count($filtrados) === 0 ? 0 : $paginas,
+            'por_pagina' => $porPagina,
+            'busqueda' => $texto,
+            'sin_documentos' => $todos === [],
+            'sin_coincidencias' => $todos !== [] && $filtrados === [],
+            'preview' => $preview,
+            'accion' => route('micrositio.plan-estadistico', array_filter([
+                'preview' => $preview ? 1 : null,
+            ]), false).'#documentos',
+            'enlace' => fn (int $numero): string => route('micrositio.plan-estadistico', array_filter([
+                'doc_q' => $texto !== '' ? $texto : null,
+                'doc_page' => $numero > 1 ? $numero : null,
+                'preview' => $preview ? 1 : null,
+            ]), false).'#documentos',
+        ];
+    }
+
+    private function sinAcentos(string $texto): string
+    {
+        if (! class_exists(\Normalizer::class)) {
+            return strtr($texto, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n']);
+        }
+
+        $normalizado = \Normalizer::normalize($texto, \Normalizer::FORM_D);
+
+        return preg_replace('/\p{Mn}/u', '', is_string($normalizado) ? $normalizado : $texto) ?? $texto;
     }
 
     /**
