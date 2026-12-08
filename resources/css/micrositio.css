@@ -1119,3 +1119,35 @@ body.hc .pe-tile h2, body.hc .pe-hero h1, body.hc .pe-credito, body.hc .pe-estac
     .pe-estacion-1 .pe-estacion-nombre, .pe-estacion-3 .pe-estacion-nombre { right: 58px; left: auto; }
     .pe-enlaces ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.pe-pagina #modal-micrositio .modal.pe-modal-ancho { max-width: 760px; }
+.pe-pagina #modal-micrositio input[type="search"] { width: 100%; margin: 0 0 12px; padding: 11px 12px; border: 1px solid #b8c3d1; border-radius: 8px; font: inherit; }
+.pe-registros { margin: 0; padding: 0; list-style: none; }
+.pe-registros li { padding: 10px 0; border-bottom: 1px solid #e6e6e6; }
+.pe-registros strong { display: block; }
+.pe-registros small { display: block; margin-top: 2px; color: var(--muted); font-size: .85rem; }
+.minibanners-zona { margin-top: -70px; margin-bottom: 28px; position: relative; z-index: 2; }
+.minibanners-zona + .cifras { margin-top: 0; }
+.minibanners { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
+.minibanners[data-columnas="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.minibanners[data-columnas="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.minibanner { position: relative; display: block; aspect-ratio: 3 / 1; overflow: hidden; border-radius: 8px; background: var(--brand-green); color: #fff; text-decoration: none; }
+.minibanner-foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .6s ease; }
+.minibanner:hover .minibanner-foto, .minibanner:focus-visible .minibanner-foto { transform: scale(1.06); }
+.minibanner-velo { position: absolute; inset: 0; background: linear-gradient(0deg, rgb(0 0 0 / .88) 0%, rgb(0 0 0 / .68) 42%, rgb(0 0 0 / .15) 78%, rgb(0 0 0 / 0) 100%); }
+.minibanner-cuerpo { position: absolute; right: 0; bottom: 0; left: 0; z-index: 1; display: flex; align-items: center; gap: 16px; padding: 0 22px 18px; font-family: var(--font-heading); font-weight: 700; font-size: 1.35rem; line-height: 1.08; text-shadow: 0 1px 3px rgb(0 0 0 / .75), 0 0 12px rgb(0 0 0 / .35); }
+.minibanner-circulo { display: grid; flex: 0 0 58px; place-items: center; width: 58px; height: 58px; border: 2px solid rgb(255 255 255 / .85); border-radius: 50%; background: var(--bn-color, #008c3a); color: #fff; }
+.minibanner-circulo svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.minibanner-circulo img { width: 32px; height: 32px; object-fit: contain; filter: brightness(0) invert(1); }
+.minibanner-credito { position: absolute; right: 10px; bottom: 4px; z-index: 1; max-width: 48%; overflow: hidden; color: rgb(255 255 255 / .88); font-size: 10px; line-height: 1.2; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.minibanner:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+body.hc .minibanner { background: #000; border: 1px solid #fff; }
+body.hc .minibanner-velo { background: rgb(0 0 0 / .72); }
+@media (max-width: 900px) {
+    .minibanners[data-columnas] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .minibanner-cuerpo { gap: 12px; padding: 0 16px 14px; font-size: 1.15rem; }
+    .minibanner-circulo { flex-basis: 48px; width: 48px; height: 48px; }
+    .minibanner-circulo svg, .minibanner-circulo img { width: 26px; height: 26px; }
+}
+@media (max-width: 520px) {
+    .minibanners[data-columnas] { grid-template-columns: 1fr; }
+}

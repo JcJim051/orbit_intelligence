@@ -466,19 +466,82 @@ class PlanEstadisticoMicrositio
             }
 
             $conteo = is_numeric($fila['conteo'] ?? null) ? (int) $fila['conteo'] : null;
-            $detalle = $this->lineas((string) ($fila['detalle'] ?? ''));
+            $lineas = $this->lineas((string) ($fila['detalle'] ?? ''));
+            $registros = $this->registrosInventario($fila['registros'] ?? []);
+            $resumen = $this->texto($fila['resumen'] ?? '', false);
+            $nota = $this->texto($fila['nota'] ?? '', false);
+            $cuellos = $this->cuellos($fila['cuellos'] ?? []);
+            $hayDetalle = $lineas !== [] || $registros !== [] || $resumen !== null || $nota !== null || $cuellos !== [];
 
             $tarjetas[] = [
                 'titulo' => $titulo,
                 'conteo' => $conteo,
-                'es_enlace' => $conteo !== null && $conteo > 0 && $detalle !== [],
+                'es_enlace' => $conteo !== null && $conteo > 0 && $hayDetalle,
                 'pendiente' => $conteo === null && $mostrar ? '[PENDIENTE]' : null,
-                'detalle' => $detalle,
+                'detalle' => [
+                    'lineas' => $lineas,
+                    'registros' => $registros,
+                    'resumen' => $resumen,
+                    'nota' => $nota,
+                    'cuellos' => $cuellos,
+                ],
                 'fuente' => $this->texto($fila['fuente'] ?? '', false),
             ];
         }
 
         return $tarjetas;
+    }
+
+    /**
+     * @return list<array{codigo: string, nombre: string, area: string, tema: string, entidad: string}>
+     */
+    private function registrosInventario(mixed $filas): array
+    {
+        if (! is_array($filas)) {
+            return [];
+        }
+
+        $registros = [];
+
+        foreach ($this->ordenar($filas) as $fila) {
+            $nombre = trim((string) ($fila['nombre'] ?? ''));
+
+            if ($nombre === '') {
+                continue;
+            }
+
+            $registros[] = [
+                'codigo' => trim((string) ($fila['codigo'] ?? '')),
+                'nombre' => $nombre,
+                'area' => trim((string) ($fila['area'] ?? '')),
+                'tema' => trim((string) ($fila['tema'] ?? '')),
+                'entidad' => trim((string) ($fila['entidad'] ?? '')),
+            ];
+        }
+
+        return $registros;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function cuellos(mixed $filas): array
+    {
+        if (! is_array($filas)) {
+            return [];
+        }
+
+        $textos = [];
+
+        foreach ($this->ordenar($filas) as $fila) {
+            $texto = trim((string) ($fila['texto'] ?? ''));
+
+            if ($texto !== '') {
+                $textos[] = $texto;
+            }
+        }
+
+        return $textos;
     }
 
     /**

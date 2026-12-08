@@ -7,6 +7,7 @@ use App\Models\MicrositioHero;
 use App\Models\MicrositioIndicador;
 use App\Models\MicrositioMapa;
 use App\Models\MicrositioMenu;
+use App\Models\MicrositioMinibanner;
 use App\Models\MicrositioPie;
 use App\Models\MicrositioPlanEstadistico;
 use App\Models\MicrositioPolitica;
@@ -15,6 +16,7 @@ use App\Models\MicrositioSeccion;
 use App\Models\MicrositioTema;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 class PublicadorMicrositio
@@ -34,6 +36,7 @@ class PublicadorMicrositio
             'indicadores' => MicrositioIndicador::class,
             'publicaciones' => MicrositioPublicacion::class,
             'menu' => MicrositioMenu::class,
+            'minibanners' => MicrositioMinibanner::class,
             'pie' => MicrositioPie::class,
             'politicas' => MicrositioPolitica::class,
             'mapa' => MicrositioMapa::class,
@@ -43,6 +46,16 @@ class PublicadorMicrositio
 
     public function publicar(string $seccion): void
     {
+        if ($seccion === 'minibanners') {
+            $activos = MicrositioMinibanner::query()->where('activo', true)->count();
+
+            if ($activos !== 0 && ! in_array($activos, [2, 4, 6, 8], true)) {
+                throw ValidationException::withMessages([
+                    'activo' => 'Los mini banners activos deben ser 2, 4, 6 u 8. Con cero activos la franja no se muestra. Ahora hay '.$activos.'.',
+                ]);
+            }
+        }
+
         $registros = $this->consulta($seccion)->get()->map(fn (Model $registro): array => [
             'id' => $registro->getKey(),
             'atributos' => $this->atributos($registro),
@@ -208,7 +221,8 @@ class PublicadorMicrositio
             'politicas' => ['slug', 'nombre', 'descripcion', 'objetivo', 'ordenanza', 'vigencia', 'responsable', 'orden', 'es_ejemplo', 'documentos', 'nombres_documentos'],
             'indicadores' => ['codigo', 'nombre', 'tema_slug', 'tema_nombre', 'dashboard_uuid', 'descripcion', 'es_publico', 'es_ejemplo', 'conjunto_datos', 'tabular_data_source_id', 'tabular_data_source_version', 'orden'],
             'publicaciones' => ['tipo', 'titulo', 'fecha', 'resumen', 'archivo_path', 'nombre_archivo', 'es_ejemplo', 'orden', 'grupo', 'enlace'],
-            'menu' => ['texto', 'url', 'orden'],
+            'menu' => ['texto', 'url', 'orden', 'activo'],
+            'minibanners' => ['titulo', 'url', 'nueva_pestana', 'imagen_path', 'icono', 'icono_path', 'color_circulo', 'credito', 'orden', 'activo'],
             'plan_estadistico' => MicrositioPlanEstadistico::CLAVES,
             'pie' => ['direccion', 'horario', 'conmutador', 'linea_gratuita', 'anticorrupcion', 'correo', 'judiciales'],
             'mapa' => ['mostrar_bloque', 'capa_principal', 'capas_adicionales', 'periodo_modo', 'periodo_fijo', 'paleta', 'polaridad', 'texto_tarjeta', 'texto_cta', 'url_cta', 'url_ficha_tecnica', 'url_indicadores_municipio'],

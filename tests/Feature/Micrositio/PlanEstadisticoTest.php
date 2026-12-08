@@ -139,3 +139,50 @@ test('los documentos se paginan de a cuatro y la búsqueda filtra sin coincidenc
         ->assertSee('No hay documentos que coincidan')
         ->assertDontSee('Anexo 1 — Inventario de indicadores propios y de uso');
 });
+
+test('los tres conteos del inventario abren el detalle y el seeder no pisa una fila editada', function () {
+    $plan = MicrositioPlanEstadistico::query()->firstOrFail();
+    $registros = collect($plan->inventario)->firstWhere('titulo', 'Registros administrativos');
+    $demandas = collect($plan->inventario)->firstWhere('titulo', 'Demandas de información insatisfechas');
+
+    expect($registros['registros'])->toHaveCount(72)
+        ->and($registros['registros'][0]['codigo'])->toBe('F-CDE-02')
+        ->and($registros['registros'][0]['nombre'])->toContain('FICHA TECNICA DE SEMILLERO')
+        ->and($registros['registros'][42]['codigo'])->toBe('')
+        ->and($demandas['registros'])->toBe([])
+        ->and($demandas['nota'])->toBe('Listado detallado pendiente de publicar')
+        ->and($demandas['cuellos'])->toHaveCount(6);
+
+    $html = $this->get(route('micrositio.plan-estadistico'))->assertOk()->getContent();
+    expect(substr_count($html, 'data-inventario '))->toBe(3);
+    expect($html)->toContain('F-CDE-02')
+        ->toContain('FICHA TECNICA DE SEMILLERO')
+        ->toContain('SECRETARIA DE COMPETITIVIDAD Y DESARROLLO ECON')
+        ->toContain('Listado detallado pendiente de publicar')
+        ->toContain('52 %')
+        ->toContain('Insuficiente desagregaci');
+
+    $items = $plan->inventario;
+    $items[1]['registros'][0]['nombre'] = 'Nombre editado en Filament';
+    $items[2]['registros'] = [[
+        'codigo' => 'D-01',
+        'nombre' => 'Demanda cargada despues',
+        'area' => 'Social',
+        'tema' => 'Salud',
+        'entidad' => 'Secretaría de Salud',
+        'orden' => 1,
+    ]];
+    $plan->update(['inventario' => $items]);
+    app(PublicadorMicrositio::class)->publicar('plan_estadistico');
+    $this->seed(MicrositioPlanEstadisticoSeeder::class);
+
+    $fresco = $plan->fresh();
+    expect($fresco->inventario[1]['registros'])->toHaveCount(72)
+        ->and($fresco->inventario[1]['registros'][0]['nombre'])->toBe('Nombre editado en Filament')
+        ->and($fresco->inventario[2]['registros'][0]['codigo'])->toBe('D-01');
+
+    $this->get(route('micrositio.plan-estadistico'))
+        ->assertSee('Nombre editado en Filament')
+        ->assertSee('D-01')
+        ->assertSee('Demanda cargada despues');
+});

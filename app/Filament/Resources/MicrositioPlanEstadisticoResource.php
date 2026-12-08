@@ -210,11 +210,25 @@ class MicrositioPlanEstadisticoResource extends MicrositioResource
             TextInput::make('sicode_url')->label('Enlace SICODE')->url()->nullable()->maxLength(500),
             Repeater::make('inventario')->label('Subtarjetas')->schema([
                 TextInput::make('titulo')->label('Título')->required()->maxLength(160)->columnSpanFull(),
-                TextInput::make('conteo')->label('Cantidad')->numeric()->minValue(0)->nullable()->helperText('Vacío se muestra como [PENDIENTE]. Si hay detalle, la cantidad abre la lista.'),
+                TextInput::make('conteo')->label('Cantidad')->numeric()->minValue(0)->nullable()->helperText('Vacío se muestra como [PENDIENTE]. Si es mayor que cero y hay detalle, la cantidad abre el modal.'),
                 TextInput::make('fuente')->label('Fuente')->maxLength(180),
                 TextInput::make('orden')->label('Orden')->numeric()->minValue(0)->default(0),
-                Textarea::make('detalle')->label('Detalle')->rows(3)->columnSpanFull()->helperText('Una línea por registro.'),
-            ])->columns(2)->columnSpanFull()->addActionLabel('Agregar subtarjeta')->collapsible(),
+                Textarea::make('detalle')->label('Líneas de texto')->rows(3)->columnSpanFull()->helperText('Una línea por registro, para listas sin columnas.'),
+                Textarea::make('resumen')->label('Resumen del modal')->rows(3)->columnSpanFull(),
+                TextInput::make('nota')->label('Nota del modal')->maxLength(255)->columnSpanFull(),
+                Repeater::make('cuellos')->label('Cuellos de botella')->schema([
+                    TextInput::make('texto')->label('Texto')->required()->maxLength(255)->columnSpanFull(),
+                    TextInput::make('orden')->label('Orden')->numeric()->minValue(0)->default(0),
+                ])->columnSpanFull()->addActionLabel('Agregar cuello de botella')->collapsible()->collapsed(),
+                Repeater::make('registros')->label('Registros del listado')->schema([
+                    TextInput::make('codigo')->label('Código')->maxLength(180),
+                    TextInput::make('nombre')->label('Nombre')->required()->maxLength(255)->columnSpanFull(),
+                    TextInput::make('area')->label('Área temática')->maxLength(80),
+                    TextInput::make('tema')->label('Tema')->maxLength(180),
+                    TextInput::make('entidad')->label('Entidad responsable')->maxLength(255)->columnSpanFull(),
+                    TextInput::make('orden')->label('Orden')->numeric()->minValue(0)->default(0),
+                ])->columns(2)->columnSpanFull()->addActionLabel('Agregar registro')->collapsible()->collapsed()->itemLabel(fn (array $state): ?string => self::etiquetaRegistro($state)),
+            ])->columns(2)->columnSpanFull()->addActionLabel('Agregar subtarjeta')->collapsible()->itemLabel(fn (array $state): ?string => $state['titulo'] ?? null),
         ];
     }
 
@@ -304,6 +318,21 @@ class MicrositioPlanEstadisticoResource extends MicrositioResource
         return [
             Toggle::make('mostrar_pendientes')->label('Mostrar los marcadores [PENDIENTE] en el sitio público')->default(true)->columnSpanFull(),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $state
+     */
+    private static function etiquetaRegistro(array $state): ?string
+    {
+        $codigo = trim((string) ($state['codigo'] ?? ''));
+        $nombre = trim((string) ($state['nombre'] ?? ''));
+
+        if ($codigo === '' && $nombre === '') {
+            return null;
+        }
+
+        return $codigo !== '' ? $codigo.' — '.$nombre : $nombre;
     }
 
     public static function getPages(): array

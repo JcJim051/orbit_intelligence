@@ -75,10 +75,11 @@ class ContenidoMicrositio
                 'tabular_data_source_version' => $registro['atributos']['tabular_data_source_version'] ?: null,
             ], $leer('indicadores')),
             'publicaciones' => array_map(fn (array $registro): array => $this->publicacion($registro, $preview), $leer('publicaciones')),
-            'menu' => array_map(fn (array $registro): array => [
+            'menu' => array_values(array_map(fn (array $registro): array => [
                 'texto' => (string) $registro['atributos']['texto'],
                 'url' => (string) $registro['atributos']['url'],
-            ], $leer('menu')),
+            ], array_filter($leer('menu'), fn (array $registro): bool => ($registro['atributos']['activo'] ?? true) !== false))),
+            'minibanners' => $this->minibanners($leer('minibanners')),
             'mapa' => $this->mapa->armar($preview),
             'contacto' => [
                 'direccion' => (string) ($pie['direccion'] ?? ''),
@@ -90,6 +91,72 @@ class ContenidoMicrositio
                 'judiciales' => (string) ($pie['judiciales'] ?? ''),
             ],
         ];
+    }
+
+    /**
+     * @param  list<array{id: int, atributos: array<string, mixed>}>  $registros
+     * @return list<array{titulo: string, url: string, nueva_pestana: bool, imagen: ?string, icono: ?string, icono_url: ?string, color: string, credito: ?string}>
+     */
+    private function minibanners(array $registros): array
+    {
+        $items = [];
+
+        foreach ($registros as $registro) {
+            $atributos = $registro['atributos'];
+
+            if (($atributos['activo'] ?? true) === false) {
+                continue;
+            }
+
+            $titulo = trim((string) ($atributos['titulo'] ?? ''));
+            $url = $this->urlPublica($atributos['url'] ?? null);
+
+            if ($titulo === '' || $url === null) {
+                continue;
+            }
+
+            $icono = (string) ($atributos['icono'] ?? '');
+
+            $items[] = [
+                'titulo' => $titulo,
+                'url' => $url,
+                'nueva_pestana' => (bool) ($atributos['nueva_pestana'] ?? false),
+                'imagen' => $this->archivoPublico($atributos['imagen_path'] ?? null),
+                'icono' => in_array($icono, ['plan', 'indicadores', 'publicaciones', 'politicas'], true) ? $icono : null,
+                'icono_url' => $this->archivoPublico($atributos['icono_path'] ?? null),
+                'color' => $this->colorCirculo($atributos['color_circulo'] ?? null),
+                'credito' => $this->texto($atributos['credito'] ?? null, ''),
+                'orden' => (int) ($atributos['orden'] ?? 0),
+            ];
+        }
+
+        usort($items, fn (array $a, array $b): int => $a['orden'] <=> $b['orden']);
+
+        if (! in_array(count($items), [2, 4, 6, 8], true)) {
+            return [];
+        }
+
+        return $items;
+    }
+
+    private function colorCirculo(mixed $color): string
+    {
+        $hex = strtoupper(trim((string) $color));
+
+        return preg_match('/^#[0-9A-F]{6}$/', $hex) === 1 ? $hex : '#008C3A';
+    }
+
+    private function archivoPublico(mixed $path): ?string
+    {
+        if (! is_string($path) || $path === '' || str_contains($path, '..') || str_contains($path, '\\')) {
+            return null;
+        }
+
+        if (! str_starts_with($path, 'micrositio/') || ! Storage::disk('public')->exists($path)) {
+            return null;
+        }
+
+        return Storage::disk('public')->url($path);
     }
 
     public function urlBanner(bool $preview): ?string

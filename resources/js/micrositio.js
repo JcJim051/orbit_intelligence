@@ -218,15 +218,46 @@ function montarInventario() {
         boton.dataset.listo = '1';
         boton.addEventListener('click', () => {
             const nodo = boton.parentElement?.querySelector('[data-inventario-detalle]');
-            let lineas = [];
+            let datos = {};
             try {
-                const datos = JSON.parse(nodo?.textContent || '[]');
-                lineas = Array.isArray(datos) ? datos : [];
+                const crudo = JSON.parse(nodo?.textContent || '{}');
+                datos = Array.isArray(crudo) ? { lineas: crudo } : (crudo || {});
             } catch {
-                lineas = [];
+                datos = {};
             }
+            const lineas = Array.isArray(datos.lineas) ? datos.lineas : [];
+            const registros = Array.isArray(datos.registros) ? datos.registros : [];
+            const cuellos = Array.isArray(datos.cuellos) ? datos.cuellos : [];
+            const normalizar = texto => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es');
             const lista = lineas.map(linea => `<li>${escapar(linea)}</li>`).join('');
-            abrirModal(`<h3 id="modal-titulo">${escapar(boton.dataset.titulo || '')}</h3>${lista ? `<ul>${lista}</ul>` : ''}`);
+            const filas = registros.map(registro => {
+                const codigo = String(registro.codigo || '').trim();
+                const nombre = String(registro.nombre || '').trim();
+                const titulo = codigo ? `${codigo} — ${nombre}` : nombre;
+                const meta = [registro.area, registro.tema, registro.entidad].map(valor => String(valor || '').trim()).filter(Boolean).join(' · ');
+                return `<li data-registro="${escapar(`${titulo} ${meta}`)}"><strong>${escapar(titulo)}</strong>${meta ? `<small>${escapar(meta)}</small>` : ''}</li>`;
+            }).join('');
+            const resumen = datos.resumen ? `<p>${escapar(datos.resumen)}</p>` : '';
+            const bottlenecks = cuellos.length ? `<ol>${cuellos.map(item => `<li>${escapar(item)}</li>`).join('')}</ol>` : '';
+            const nota = datos.nota ? `<p class="note">${escapar(datos.nota)}</p>` : '';
+            const buscador = registros.length > 8 ? '<input type="search" data-filtrar-inventario placeholder="Buscar registro…" aria-label="Buscar registro">' : '';
+            const vacio = registros.length ? '<p data-sin-coincidencias hidden>No hay registros que coincidan.</p>' : '';
+            abrirModal(`<h3 id="modal-titulo">${escapar(boton.dataset.titulo || '')}</h3>${resumen}${bottlenecks}${nota}${buscador}${lista ? `<ul>${lista}</ul>` : ''}${filas ? `<ul class="pe-registros">${filas}</ul>` : ''}${vacio}`, cuerpo => {
+                cuerpo.closest('.modal')?.classList.toggle('pe-modal-ancho', registros.length > 8);
+                const input = cuerpo.querySelector('[data-filtrar-inventario]');
+                const items = [...cuerpo.querySelectorAll('[data-registro]')];
+                const aviso = cuerpo.querySelector('[data-sin-coincidencias]');
+                input?.addEventListener('input', () => {
+                    const consulta = normalizar(input.value.trim());
+                    let visibles = 0;
+                    items.forEach(item => {
+                        const coincide = consulta === '' || normalizar(item.dataset.registro || '').includes(consulta);
+                        item.hidden = !coincide;
+                        if (coincide) visibles += 1;
+                    });
+                    if (aviso) aviso.hidden = visibles > 0;
+                });
+            });
         });
     });
 }

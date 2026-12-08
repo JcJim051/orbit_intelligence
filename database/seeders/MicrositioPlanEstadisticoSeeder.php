@@ -39,6 +39,7 @@ class MicrositioPlanEstadisticoSeeder extends Seeder
             $plan = MicrositioPlanEstadistico::query()->create($semilla);
             $this->clavesActualizadas = array_keys($semilla);
             $this->agregarEnlaceOficial($plan);
+            $this->completarInventario($plan);
 
             return $plan->fresh() ?? $plan;
         }
@@ -67,6 +68,7 @@ class MicrositioPlanEstadisticoSeeder extends Seeder
         }
 
         $this->agregarEnlaceOficial($plan);
+        $this->completarInventario($plan);
 
         return $plan->fresh() ?? $plan;
     }
@@ -417,11 +419,7 @@ class MicrositioPlanEstadisticoSeeder extends Seeder
                 ['grupo' => 'Nacional', 'norma' => 'Resolución 2337 de 2023', 'anio' => '2023', 'descripcion' => 'Adopta el Plan Estadístico Nacional (PEN) 2023-2027.', 'enlace' => '', 'orden' => 7],
                 ['grupo' => 'Nacional', 'norma' => 'Resolución 1118 de 2020', 'anio' => '2020', 'descripcion' => 'Expide la norma técnica de calidad NTC PE 1000:2020.', 'enlace' => '', 'orden' => 8],
             ],
-            'inventario' => [
-                ['titulo' => 'Operaciones estadísticas', 'conteo' => 8, 'detalle' => "Instituto de Turismo del Meta — Ocupación hotelera\nInstituto de Turismo del Meta — Flujo de visitantes\nInstituto de Turismo del Meta — Gasto e impacto económico\nInstituto de Turismo del Meta — Percepción y sostenibilidad turística\nInstituto de Turismo del Meta — Oferta gastronómica\nInstituto de Turismo del Meta — Prevención ESCNNA\nHospital Departamental de Villavicencio — Gestión hospitalaria\nSecretaría de Competitividad y Desarrollo Económico — Impacto económico de eventos", 'fuente' => 'PET 2026–2028, p. 30 y anexo 2', 'orden' => 1],
-                ['titulo' => 'Registros administrativos', 'conteo' => 72, 'detalle' => '', 'fuente' => 'PET 2026–2028, p. 31–33 y anexo 3', 'orden' => 2],
-                ['titulo' => 'Demandas de información insatisfechas', 'conteo' => 39, 'detalle' => '', 'fuente' => 'PET 2026–2028, p. 34–36', 'orden' => 3],
-            ],
+            'inventario' => $this->inventarioSemilla(),
             'plan_lineas' => [
                 ['numero' => '1', 'titulo' => 'Cultura y capacidades', 'texto' => '', 'orden' => 1],
                 ['numero' => '2', 'titulo' => 'Articulación del ecosistema', 'texto' => '', 'orden' => 2],
@@ -511,5 +509,121 @@ class MicrositioPlanEstadisticoSeeder extends Seeder
             ['tipo' => 'Plan Estadístico', 'titulo' => 'Anexo 3 — Inventario de registros administrativos', 'fecha' => '2026-11-01', 'resumen' => '72 registros · incluido en el PET', 'enlace' => $archivo, 'es_ejemplo' => false, 'orden' => 13],
             ['tipo' => 'Plan Estadístico', 'titulo' => 'Anexo 4 — Indicadores de otros actores', 'fecha' => '2026-11-01', 'resumen' => 'Incluido en el PET', 'enlace' => $archivo, 'es_ejemplo' => false, 'orden' => 14],
         ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function inventarioSemilla(): array
+    {
+        return [
+            ['titulo' => 'Operaciones estadísticas', 'conteo' => 8, 'detalle' => "Instituto de Turismo del Meta — Ocupación hotelera\nInstituto de Turismo del Meta — Flujo de visitantes\nInstituto de Turismo del Meta — Gasto e impacto económico\nInstituto de Turismo del Meta — Percepción y sostenibilidad turística\nInstituto de Turismo del Meta — Oferta gastronómica\nInstituto de Turismo del Meta — Prevención ESCNNA\nHospital Departamental de Villavicencio — Gestión hospitalaria\nSecretaría de Competitividad y Desarrollo Económico — Impacto económico de eventos", 'fuente' => 'PET 2026–2028, p. 30 y anexo 2', 'orden' => 1],
+            ['titulo' => 'Registros administrativos', 'conteo' => 72, 'detalle' => '', 'fuente' => 'PET 2026–2028, p. 31–33 y anexo 3', 'orden' => 2, 'registros' => $this->registrosAdministrativos()],
+            [
+                'titulo' => 'Demandas de información insatisfechas',
+                'conteo' => 39,
+                'detalle' => '',
+                'fuente' => 'PET 2026–2028, p. 34–36',
+                'orden' => 3,
+                'resumen' => 'En el diagnóstico del PET se identificaron 39 demandas de información inicialmente insatisfechas, reportadas por los usuarios del Ecosistema de Actores. El 52 % cuenta con una fuente potencial de información y el 48 % continúa insatisfecha. Dentro de este último grupo, el 18 % no cuenta con una fuente potencial identificada.',
+                'nota' => 'Listado detallado pendiente de publicar',
+                'cuellos' => [
+                    ['texto' => 'Insuficiente desagregación territorial', 'orden' => 1],
+                    ['texto' => 'Disponibilidad parcial de información estadística', 'orden' => 2],
+                    ['texto' => 'Diferencias entre la información solicitada y los indicadores existentes', 'orden' => 3],
+                    ['texto' => 'Limitaciones en la continuidad y oportunidad de los datos', 'orden' => 4],
+                    ['texto' => 'Dificultades de acceso y aprovechamiento de fuentes existentes', 'orden' => 5],
+                    ['texto' => 'Necesidades de información que requieren desarrollo estadístico específico', 'orden' => 6],
+                ],
+                'registros' => [],
+            ],
+        ];
+    }
+
+    /**
+     * @return list<array{codigo: string, nombre: string, area: string, tema: string, entidad: string, orden: int}>
+     */
+    private function registrosAdministrativos(): array
+    {
+        /** @var list<array{item: int, codigo: string, area: string, tema: string, nombre: string, entidad: string}> $filas */
+        $filas = require database_path('seeders/data/anexo3_rraa.php');
+
+        if (count($filas) !== 72) {
+            throw new \RuntimeException('El anexo 3 debe traer 72 registros administrativos; se leyeron '.count($filas).'.');
+        }
+
+        return array_map(fn (array $fila): array => [
+            'codigo' => $fila['codigo'],
+            'nombre' => $fila['nombre'],
+            'area' => $fila['area'],
+            'tema' => $fila['tema'],
+            'entidad' => $fila['entidad'],
+            'orden' => $fila['item'],
+        ], $filas);
+    }
+
+    private function completarInventario(MicrositioPlanEstadistico $plan): void
+    {
+        $items = is_array($plan->inventario) ? $plan->inventario : [];
+        $cambio = false;
+
+        foreach ($items as $indice => $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $titulo = mb_strtolower((string) ($item['titulo'] ?? ''));
+
+            if (str_contains($titulo, 'registro') && str_contains($titulo, 'administrativ')) {
+                $registros = $item['registros'] ?? [];
+                $detalle = trim((string) ($item['detalle'] ?? ''));
+
+                if (($registros === [] || $registros === null) && $detalle === '') {
+                    $items[$indice]['registros'] = $this->registrosAdministrativos();
+                    $cambio = true;
+                }
+            }
+
+            if (! str_contains($titulo, 'demanda')) {
+                continue;
+            }
+
+            if (trim((string) ($item['resumen'] ?? '')) === '') {
+                $items[$indice]['resumen'] = 'En el diagnóstico del PET se identificaron 39 demandas de información inicialmente insatisfechas, reportadas por los usuarios del Ecosistema de Actores. El 52 % cuenta con una fuente potencial de información y el 48 % continúa insatisfecha. Dentro de este último grupo, el 18 % no cuenta con una fuente potencial identificada.';
+                $cambio = true;
+            }
+
+            if (trim((string) ($item['nota'] ?? '')) === '') {
+                $items[$indice]['nota'] = 'Listado detallado pendiente de publicar';
+                $cambio = true;
+            }
+
+            if (($item['cuellos'] ?? []) === []) {
+                $items[$indice]['cuellos'] = [
+                    ['texto' => 'Insuficiente desagregación territorial', 'orden' => 1],
+                    ['texto' => 'Disponibilidad parcial de información estadística', 'orden' => 2],
+                    ['texto' => 'Diferencias entre la información solicitada y los indicadores existentes', 'orden' => 3],
+                    ['texto' => 'Limitaciones en la continuidad y oportunidad de los datos', 'orden' => 4],
+                    ['texto' => 'Dificultades de acceso y aprovechamiento de fuentes existentes', 'orden' => 5],
+                    ['texto' => 'Necesidades de información que requieren desarrollo estadístico específico', 'orden' => 6],
+                ];
+                $cambio = true;
+            }
+
+            if (! array_key_exists('registros', $items[$indice]) || ! is_array($items[$indice]['registros'])) {
+                $items[$indice]['registros'] = [];
+                $cambio = true;
+            }
+        }
+
+        if (! $cambio) {
+            return;
+        }
+
+        $plan->update(['inventario' => array_values($items)]);
+
+        if (! in_array('inventario', $this->clavesActualizadas, true)) {
+            $this->clavesActualizadas[] = 'inventario';
+        }
     }
 }
