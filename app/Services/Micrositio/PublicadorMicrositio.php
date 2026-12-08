@@ -216,7 +216,7 @@ class PublicadorMicrositio
     {
         return match ($seccion) {
             'hero' => ['eyebrow', 'titulo', 'subtitulo', 'fuentes_linea', 'pildoras', 'banner_path', 'usar_imagen_fondo'],
-            'cifras' => ['valor', 'origen', 'criterio', 'etiqueta', 'descripcion', 'fuente', 'fecha_corte', 'es_ejemplo', 'orden'],
+            'cifras' => ['valor', 'origen', 'criterio', 'etiqueta', 'descripcion', 'fuente', 'fecha_corte', 'es_ejemplo', 'orden', 'activo'],
             'temas' => ['slug', 'nombre', 'orden'],
             'politicas' => ['slug', 'nombre', 'descripcion', 'objetivo', 'ordenanza', 'vigencia', 'responsable', 'orden', 'es_ejemplo', 'documentos', 'nombres_documentos'],
             'indicadores' => ['codigo', 'nombre', 'tema_slug', 'tema_nombre', 'dashboard_uuid', 'descripcion', 'es_publico', 'es_ejemplo', 'conjunto_datos', 'tabular_data_source_id', 'tabular_data_source_version', 'orden'],

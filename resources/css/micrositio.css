@@ -1125,7 +1125,8 @@ body.hc .pe-tile h2, body.hc .pe-hero h1, body.hc .pe-credito, body.hc .pe-estac
 .pe-registros li { padding: 10px 0; border-bottom: 1px solid #e6e6e6; }
 .pe-registros strong { display: block; }
 .pe-registros small { display: block; margin-top: 2px; color: var(--muted); font-size: .85rem; }
-.minibanners-zona { margin: 36px auto 32px; position: relative; }
+.minibanners-zona { margin: 36px auto 0; position: relative; }
+.minibanners-zona + section { padding-top: 28px; }
 .minibanners-zona + .cifras { margin-top: 8px; }
 .minibanners { display: grid; gap: 24px; margin: 0; padding: 0; list-style: none; }
 .minibanners > li { min-width: 0; }

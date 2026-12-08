@@ -30,7 +30,10 @@ class ContenidoMicrositio
 
         $hero = $leer('hero')[0]['atributos'] ?? [];
         $pie = $leer('pie')[0]['atributos'] ?? [];
-        $cifras = array_map(fn (array $registro): array => $this->cifra($registro['atributos']), $leer('cifras'));
+        $cifras = array_values(array_filter(
+            array_map(fn (array $registro): array => $this->cifra($registro['atributos']), $leer('cifras')),
+            fn (array $cifra): bool => ($cifra['activo'] ?? true) !== false,
+        ));
         $contadores = array_values(array_filter($cifras, fn (array $cifra): bool => $cifra['es_contador']));
         $presupuestales = array_values(array_filter($cifras, fn (array $cifra): bool => ! $cifra['es_contador']));
         $heroNuevo = array_key_exists('eyebrow', $hero);
@@ -230,6 +233,7 @@ class ContenidoMicrositio
             'fuente' => (string) ($atributos['fuente'] ?? ''),
             'corte' => $this->fecha((string) ($atributos['fecha_corte'] ?? '')),
             'es_ejemplo' => (bool) ($atributos['es_ejemplo'] ?? false),
+            'activo' => ($atributos['activo'] ?? true) !== false,
             'clicable' => $esContador,
         ];
     }
