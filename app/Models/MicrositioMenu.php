@@ -12,6 +12,11 @@ class MicrositioMenu extends Model
         'texto',
         'url',
         'orden',
+        'activo',
+    ];
+
+    protected $attributes = [
+        'activo' => true,
     ];
 
     /**
@@ -21,6 +26,7 @@ class MicrositioMenu extends Model
     {
         return [
             'orden' => 'integer',
+            'activo' => 'boolean',
         ];
     }
 
@@ -33,6 +39,7 @@ class MicrositioMenu extends Model
             'texto' => $this->texto,
             'url' => $this->url,
             'orden' => (int) $this->orden,
+            'activo' => (bool) $this->activo,
         ];
     }
 }

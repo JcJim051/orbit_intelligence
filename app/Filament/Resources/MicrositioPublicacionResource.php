@@ -57,6 +57,8 @@ class MicrositioPublicacionResource extends MicrositioResource
             DatePicker::make('fecha')->label('Fecha de publicación')->helperText('Esta fecha determina el año del filtro y el orden del repositorio.')->required()->native(false)->displayFormat('d/m/Y'),
             TextInput::make('titulo')->label('Título')->required()->maxLength(200)->columnSpanFull(),
             Textarea::make('resumen')->label('Resumen')->required()->rows(3)->columnSpanFull(),
+            TextInput::make('grupo')->label('Grupo')->maxLength(160)->helperText('Opcional. En el Plan Estadístico agrupa los documentos, por ejemplo Lineamientos departamentales.'),
+            TextInput::make('enlace')->label('Enlace externo')->url()->nullable()->maxLength(500)->columnSpanFull()->helperText('Se usa cuando el documento no tiene archivo cargado. El Plan Estadístico muestra Ver y Descargar con este enlace.'),
             FileUpload::make('archivo_path')
                 ->label('Archivo')
                 ->disk('local')

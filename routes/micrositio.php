@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Micrositio\ContadoresMicrositioController;
 use App\Http\Controllers\Micrositio\MapaInicioController;
+use App\Http\Controllers\Micrositio\PlanEstadisticoController;
 use App\Http\Controllers\MicrositioController;
 use App\Http\Controllers\MicrositioExcelController;
 use App\Http\Controllers\MicrositioSiidController;
@@ -21,6 +22,10 @@ Route::prefix('micrositio')->name('micrositio.')->group(function () {
         ->middleware('throttle:micrositio-contadores')
         ->name('contadores.detalle');
     Route::get('/politicas-publicas', [MicrositioController::class, 'politicas'])->name('politicas');
+    Route::get('/plan-estadistico', [PlanEstadisticoController::class, 'show'])->name('plan-estadistico');
+    Route::get('/plan-estadistico/archivos/{cual}', [PlanEstadisticoController::class, 'archivo'])
+        ->whereIn('cual', ['documento', 'diagnostico'])
+        ->name('plan-estadistico.archivo');
     Route::get('/politicas-publicas/{slug}/documentos/{indice}', [MicrositioController::class, 'documentoPolitica'])->whereNumber('indice')->name('politicas.documento');
     Route::get('/indicadores', [MicrositioSiidController::class, 'index'])->name('indicadores');
     Route::get('/indicadores/{codigo}', [MicrositioSiidController::class, 'legacy'])->name('indicadores.legacy');

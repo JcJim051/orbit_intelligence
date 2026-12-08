@@ -60,6 +60,7 @@ class MicrositioCifraResource extends MicrositioResource
             TextColumn::make('fuente')->label('Fuente')->limit(40),
             TextColumn::make('fecha_corte')->label('Fecha de corte')->date('d/m/Y'),
             IconColumn::make('es_ejemplo')->label('Ejemplo')->boolean(),
+            IconColumn::make('activo')->label('Activo')->boolean(),
         ];
     }
 
@@ -103,6 +104,7 @@ class MicrositioCifraResource extends MicrositioResource
             TextInput::make('fuente')->label('Fuente')->required()->maxLength(255)->columnSpanFull(),
             TextInput::make('orden')->label('Orden')->numeric()->default(0)->minValue(0),
             Toggle::make('es_ejemplo')->label('Marcar como dato de ejemplo'),
+            Toggle::make('activo')->label('Activo')->default(true)->helperText('Apagada no sale en el inicio. Las cuatro cifras de presupuesto se reactivan aquí y publicando la sección.'),
         ];
     }
 

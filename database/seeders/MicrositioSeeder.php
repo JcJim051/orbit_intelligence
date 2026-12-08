@@ -64,6 +64,7 @@ class MicrositioSeeder extends Seeder
                 'fecha_corte' => '2026-08-31',
                 'es_ejemplo' => $ejemplo,
                 'orden' => $orden,
+                'activo' => false,
             ]);
         }
 
