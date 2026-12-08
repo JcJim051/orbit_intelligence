@@ -116,7 +116,7 @@ class MicrositioMinibannerResource extends MicrositioResource
                 ->maxSize(100)
                 ->helperText('SVG o PNG con fondo transparente, en blanco o de un solo color. Tamaño sugerido 64×64 px. Peso máximo 100 KB. Si sube un archivo, reemplaza el ícono de la lista.')
                 ->columnSpanFull(),
-            Select::make('color_opcion')
+            Select::make('color_modo')
                 ->label('Color del círculo')
                 ->options([
                     'verde' => 'Verde',
@@ -130,12 +130,7 @@ class MicrositioMinibannerResource extends MicrositioResource
                 ->default('verde')
                 ->native(false)
                 ->live()
-                ->dehydrated(false)
-                ->afterStateHydrated(function (Select $component, Get $get): void {
-                    $hex = self::hex((string) ($get('color_circulo') ?: '#008C3A'));
-                    $clave = array_search($hex, self::COLORES, true);
-                    $component->state(is_string($clave) ? $clave : 'personalizado');
-                })
+                ->required()
                 ->afterStateUpdated(function (?string $state, Set $set): void {
                     if (is_string($state) && isset(self::COLORES[$state])) {
                         $set('color_circulo', self::COLORES[$state]);
@@ -146,10 +141,20 @@ class MicrositioMinibannerResource extends MicrositioResource
                 ->default('#008C3A')
                 ->hex()
                 ->live()
-                ->visible(fn (Get $get): bool => $get('color_opcion') === 'personalizado')
+                ->visible(fn (Get $get): bool => $get('color_modo') === 'personalizado')
+                ->dehydratedWhenHidden()
+                ->dehydrateStateUsing(function (?string $state, Get $get): string {
+                    $modo = (string) $get('color_modo');
+
+                    if (isset(self::COLORES[$modo])) {
+                        return self::COLORES[$modo];
+                    }
+
+                    return self::hex((string) $state);
+                })
                 ->rules(['regex:/^#[0-9A-Fa-f]{6}$/'])
                 ->helperText(function (Get $get): ?string {
-                    if (self::contrasteConBlanco((string) $get('color_circulo')) >= 3) {
+                    if ($get('color_modo') !== 'personalizado' || self::contrasteConBlanco((string) $get('color_circulo')) >= 3) {
                         return null;
                     }
 

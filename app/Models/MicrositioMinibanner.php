@@ -16,6 +16,7 @@ class MicrositioMinibanner extends Model
         'icono',
         'icono_path',
         'color_circulo',
+        'color_modo',
         'credito',
         'orden',
         'activo',
@@ -26,6 +27,7 @@ class MicrositioMinibanner extends Model
         'activo' => true,
         'orden' => 0,
         'color_circulo' => '#008C3A',
+        'color_modo' => 'verde',
     ];
 
     /**

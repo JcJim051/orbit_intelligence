@@ -8,6 +8,7 @@ use App\Models\MicrositioMinibanner;
 use App\Models\User;
 use App\Services\Micrositio\PublicadorMicrositio;
 use Database\Seeders\MicrositioMinibannerSeeder;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -118,6 +119,52 @@ test('el formulario de mini banners pide foto horizontal e ícono con peso y for
 
             return str_contains($texto, '64×64') && str_contains($texto, '100 KB');
         });
+});
+
+test('el color del círculo vuelve de la paleta al personalizado y otra vez a la paleta', function () {
+    $admin = User::factory()->create(['role' => UserRole::Admin]);
+    $this->actingAs($admin);
+    Filament::setCurrentPanel(Filament::getPanel('management'));
+
+    $banner = MicrositioMinibanner::query()->create([
+        'titulo' => 'Plan Estadístico',
+        'url' => '/micrositio/plan-estadistico',
+        'color_modo' => 'verde',
+        'color_circulo' => '#008C3A',
+        'orden' => 1,
+        'activo' => true,
+    ]);
+
+    Livewire::test(ListMicrositioMinibanners::class)
+        ->mountAction(TestAction::make('edit')->table($banner))
+        ->assertSchemaStateSet(['color_modo' => 'verde'])
+        ->fillForm([
+            'color_modo' => 'personalizado',
+            'color_circulo' => '#112233',
+        ])
+        ->assertSchemaStateSet([
+            'color_modo' => 'personalizado',
+            'color_circulo' => '#112233',
+        ])
+        ->fillForm(['color_modo' => 'azul'])
+        ->callMountedAction()
+        ->assertHasNoActionErrors();
+
+    expect($banner->fresh()->color_modo)->toBe('azul')
+        ->and(strtoupper((string) $banner->fresh()->color_circulo))->toBe('#1F5FA8');
+
+    $ajeno = MicrositioMinibanner::query()->create([
+        'titulo' => 'Indicadores',
+        'url' => '/micrositio/indicadores',
+        'color_modo' => 'personalizado',
+        'color_circulo' => '#112233',
+        'orden' => 2,
+        'activo' => true,
+    ]);
+
+    Livewire::test(ListMicrositioMinibanners::class)
+        ->mountAction(TestAction::make('edit')->table($ajeno))
+        ->assertSchemaStateSet(['color_modo' => 'personalizado', 'color_circulo' => '#112233']);
 });
 
 test('el menú público oculta geovisores y análisis geoespacial y conserva las filas', function () {
