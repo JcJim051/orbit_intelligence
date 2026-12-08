@@ -16,85 +16,58 @@ class PlanEstadisticoMicrositio
     {
         $atributos = $this->atributos($preview);
         $mostrar = (bool) ($atributos['mostrar_pendientes'] ?? true);
-        $accesos = $this->accesos(is_array($atributos['accesos'] ?? null) ? $atributos['accesos'] : [], $mostrar);
-        $porClave = [];
-
-        foreach ($accesos as $acceso) {
-            $porClave[$acceso['clave']] = $acceso;
-        }
-
-        $bloques = [];
-
-        foreach (['diagnostico', 'marco-juridico', 'documentos', 'inventario', 'glosario'] as $clave) {
-            $bloques[$clave] = [
-                'titulo' => $porClave[$clave]['etiqueta'] ?? null,
-                'ancla' => $porClave[$clave]['ancla'] ?? $clave,
-            ];
-        }
-
         $documento = $this->acciones(
             is_string($atributos['documento_archivo_path'] ?? null) ? $atributos['documento_archivo_path'] : null,
             $atributos['documento_enlace'] ?? null,
             'documento',
             $preview,
         );
-        $diagnostico = $this->acciones(
+        $diagnosticoArchivo = $this->acciones(
             is_string($atributos['diagnostico_archivo_path'] ?? null) ? $atributos['diagnostico_archivo_path'] : null,
             $atributos['diagnostico_enlace'] ?? null,
             'diagnostico',
             $preview,
         );
-        $grupos = $this->documentos($publicaciones);
-        $titulo = $this->texto($atributos['hero_titulo'] ?? '', $mostrar);
+        $titulo = $this->texto($atributos['hero_titulo'] ?? '', $mostrar) ?? 'Plan Estadístico';
+        $enfasis = $this->texto($atributos['hero_enfasis'] ?? '', false);
 
         return [
-            'titulo_pagina' => $titulo ?? 'Plan Estadístico',
+            'titulo_pagina' => $titulo,
             'mostrar_pendientes' => $mostrar,
             'mensaje_documentos' => 'Todavía no hay documentos publicados en este plan.',
             'hero' => [
                 'titulo' => $titulo,
-                'definicion' => $this->texto($atributos['hero_definicion'] ?? '', $mostrar),
-                'boton' => $this->texto($atributos['hero_boton'] ?? '', $mostrar),
-                'ancla' => $this->ancla((string) ($atributos['hero_boton_ancla'] ?? ''), 'documento-destacado'),
+                'titulo_html' => $this->tituloConEnfasis($titulo, $enfasis),
+                'eyebrow' => $this->texto($atributos['hero_eyebrow'] ?? '', $mostrar),
+                'subtitulo' => $this->texto($atributos['hero_definicion'] ?? '', $mostrar),
                 'imagen' => $this->imagen(is_string($atributos['hero_imagen_path'] ?? null) ? $atributos['hero_imagen_path'] : null),
-                'alt' => $this->texto($atributos['hero_imagen_alt'] ?? '', false) ?? ($titulo ?? 'Plan Estadístico Departamental del Meta'),
+                'alt' => $this->texto($atributos['hero_imagen_alt'] ?? '', false) ?? $titulo,
                 'credito' => $this->texto($atributos['hero_credito'] ?? '', false),
+                'mapa' => (bool) ($atributos['mostrar_mapa'] ?? true),
             ],
             'documento' => [
-                'etiqueta' => $this->texto($atributos['documento_etiqueta'] ?? '', $mostrar),
+                'etiqueta' => $this->rotulo(
+                    $this->texto($atributos['documento_etiqueta'] ?? '', false),
+                    $this->texto($atributos['documento_aprobacion'] ?? '', false),
+                ),
                 'titulo' => $this->texto($atributos['documento_titulo'] ?? '', $mostrar),
-                'aprobacion' => $this->texto($atributos['documento_aprobacion'] ?? '', $mostrar),
                 'fecha' => $this->fecha(is_string($atributos['documento_fecha'] ?? null) ? $atributos['documento_fecha'] : null, $mostrar),
-                'archivo' => $documento['ver'] === null && $documento['descarga'] === null
-                    ? ($mostrar ? '[PENDIENTE]' : null)
-                    : null,
+                'enlace' => $documento['ver'] === null && $documento['descarga'] === null ? ($mostrar ? '[PENDIENTE]' : null) : null,
                 'acciones' => $documento,
             ],
-            'accesos' => $accesos,
-            'bloques' => $bloques,
             'fases' => [
                 'titulo' => $this->texto($atributos['fases_titulo'] ?? '', $mostrar),
+                'fuente' => $this->texto($atributos['fases_fuente'] ?? '', $mostrar),
                 'items' => $this->fases(is_array($atributos['fases'] ?? null) ? $atributos['fases'] : [], $mostrar),
             ],
-            'diagnostico' => [
-                'texto' => $this->texto($atributos['diagnostico_texto'] ?? '', $mostrar),
-                'archivo' => $diagnostico['ver'] === null && $diagnostico['descarga'] === null
-                    ? ($mostrar ? '[PENDIENTE]' : null)
-                    : null,
-                'acciones' => $diagnostico,
+            'video' => $this->video($atributos, $mostrar),
+            'tarjetas' => $this->tarjetas($atributos, $mostrar, $publicaciones, $diagnosticoArchivo),
+            'enlaces' => [
+                'titulo' => $this->texto($atributos['enlaces_titulo'] ?? '', false),
+                'subtitulo' => $this->texto($atributos['enlaces_subtitulo'] ?? '', false),
+                'items' => $this->enlaces(is_array($atributos['enlaces'] ?? null) ? $atributos['enlaces'] : []),
             ],
-            'normas' => $this->normas(is_array($atributos['normas'] ?? null) ? $atributos['normas'] : [], $mostrar),
-            'grupos_documentos' => $grupos,
-            'inventario' => $this->inventario(is_array($atributos['inventario'] ?? null) ? $atributos['inventario'] : [], $mostrar),
-            'sicode' => $this->enlaceConTexto($atributos['sicode_url'] ?? null, $atributos['sicode_texto'] ?? null, $mostrar),
-            'gobernanza' => [
-                'titulo' => $this->texto($atributos['gobernanza_titulo'] ?? '', $mostrar),
-                'acto' => $this->texto($atributos['gobernanza_acto'] ?? '', $mostrar),
-                'miembros' => $this->texto($atributos['gobernanza_miembros'] ?? '', $mostrar),
-            ],
-            'icet' => $this->icet($atributos, $mostrar),
-            'glosario' => $this->glosario(is_array($atributos['glosario'] ?? null) ? $atributos['glosario'] : [], $mostrar),
-            'hay_visor' => ($documento['ver']['previa'] ?? false) || ($diagnostico['ver']['previa'] ?? false) || $this->hayPrevia($grupos),
+            'hay_visor' => (bool) ($documento['ver']['previa'] ?? false) || (bool) ($diagnosticoArchivo['ver']['previa'] ?? false) || $this->hayPreviaPublicaciones($publicaciones),
         ];
     }
 
@@ -110,7 +83,7 @@ class PlanEstadisticoMicrositio
         $atributos = $this->atributos($preview);
         $path = $atributos[$cual.'_archivo_path'] ?? null;
 
-        if (! $this->rutaLocal(is_string($path) ? $path : null)) {
+        if (! is_string($path) || ! $this->rutaLocal($path)) {
             return null;
         }
 
@@ -135,30 +108,196 @@ class PlanEstadisticoMicrositio
     }
 
     /**
-     * @param  list<array<string, mixed>>  $filas
-     * @return list<array{clave: string, etiqueta: string, icono: string, ancla: string}>
+     * @param  array<string, mixed>  $atributos
+     * @param  list<array<string, mixed>>  $publicaciones
+     * @param  array{ver: ?array<string, mixed>, descarga: ?array<string, mixed>}  $diagnosticoArchivo
+     * @return list<array<string, mixed>>
      */
-    private function accesos(array $filas, bool $mostrar): array
+    private function tarjetas(array $atributos, bool $mostrar, array $publicaciones, array $diagnosticoArchivo): array
     {
-        $accesos = [];
+        $definidas = $this->ordenar(is_array($atributos['tarjetas'] ?? null) ? $atributos['tarjetas'] : []);
 
-        foreach ($this->ordenar($filas) as $fila) {
-            $etiqueta = $this->texto($fila['etiqueta'] ?? '', $mostrar);
-
-            if ($etiqueta === null) {
-                continue;
-            }
-
-            $clave = (string) ($fila['clave'] ?? '');
-            $accesos[] = [
-                'clave' => $clave,
-                'etiqueta' => $etiqueta,
-                'icono' => (string) ($fila['icono'] ?? ''),
-                'ancla' => $this->ancla((string) ($fila['ancla'] ?? ''), $clave !== '' ? $clave : 'seccion'),
+        if ($definidas === []) {
+            $definidas = [
+                ['clave' => 'diagnostico', 'numero' => '02', 'titulo' => 'Diagnóstico', 'orden' => 2, 'visible' => true],
+                ['clave' => 'inventario', 'numero' => '03', 'titulo' => 'Inventario de información estadística', 'orden' => 3, 'visible' => true],
+                ['clave' => 'marco', 'numero' => '04', 'titulo' => 'Marco jurídico', 'orden' => 4, 'visible' => true],
+                ['clave' => 'documentos', 'numero' => '05', 'titulo' => 'Documentos', 'orden' => 5, 'visible' => true],
+                ['clave' => 'comite', 'numero' => '06', 'titulo' => 'Comité técnico del SIID', 'orden' => 6, 'visible' => true],
+                ['clave' => 'icet', 'numero' => '07', 'titulo' => 'ICET — Capacidad estadística territorial', 'orden' => 7, 'visible' => true],
             ];
         }
 
-        return $accesos;
+        $tarjetas = [];
+
+        foreach ($definidas as $tarjeta) {
+            if (array_key_exists('visible', $tarjeta) && ! $tarjeta['visible']) {
+                continue;
+            }
+
+            $clave = (string) ($tarjeta['clave'] ?? '');
+            $contenido = $this->contenidoTarjeta($clave, $atributos, $mostrar, $publicaciones, $diagnosticoArchivo);
+
+            if ($contenido === null) {
+                continue;
+            }
+
+            $tarjetas[] = [
+                'clave' => $clave,
+                'numero' => (string) ($tarjeta['numero'] ?? ''),
+                'titulo' => $this->texto($tarjeta['titulo'] ?? '', $mostrar) ?? '',
+                'ancho' => in_array($clave, ['marco', 'icet'], true) ? 7 : (in_array($clave, ['documentos', 'comite'], true) ? 5 : 6),
+                'oscura' => $clave === 'icet',
+                'contenido' => $contenido,
+            ];
+        }
+
+        return $tarjetas;
+    }
+
+    /**
+     * @param  array<string, mixed>  $atributos
+     * @param  list<array<string, mixed>>  $publicaciones
+     * @param  array{ver: ?array<string, mixed>, descarga: ?array<string, mixed>}  $diagnosticoArchivo
+     * @return array<string, mixed>|null
+     */
+    private function contenidoTarjeta(string $clave, array $atributos, bool $mostrar, array $publicaciones, array $diagnosticoArchivo): ?array
+    {
+        return match ($clave) {
+            'diagnostico' => [
+                'items' => $this->items(is_array($atributos['diagnostico_items'] ?? null) ? $atributos['diagnostico_items'] : [], $mostrar),
+                'caja_titulo' => $this->texto($atributos['diagnostico_caja_titulo'] ?? '', $mostrar),
+                'caja_texto' => $this->texto($atributos['diagnostico_caja_texto'] ?? '', $mostrar),
+                'fuente' => $this->texto($atributos['diagnostico_fuente'] ?? '', $mostrar),
+                'texto' => $this->texto($atributos['diagnostico_texto'] ?? '', $mostrar),
+                'archivo' => $diagnosticoArchivo['ver'] === null ? ($mostrar ? '[PENDIENTE]' : null) : null,
+                'acciones' => $diagnosticoArchivo,
+            ],
+            'inventario' => [
+                'items' => $this->inventario(is_array($atributos['inventario'] ?? null) ? $atributos['inventario'] : [], $mostrar),
+                'sicode' => $this->enlaceConTexto($atributos['sicode_url'] ?? null, $atributos['sicode_texto'] ?? null),
+            ],
+            'marco' => [
+                'grupos' => $this->normas(is_array($atributos['normas'] ?? null) ? $atributos['normas'] : [], $mostrar),
+                'fuente' => $this->texto($atributos['normas_fuente'] ?? '', $mostrar),
+            ],
+            'documentos' => ['items' => $this->documentos($publicaciones)],
+            'comite' => [
+                'intro' => $this->texto($atributos['gobernanza_intro'] ?? '', $mostrar),
+                'fuente' => $this->texto($atributos['gobernanza_fuente'] ?? '', $mostrar),
+                'caja_titulo' => $this->texto($atributos['gobernanza_caja_titulo'] ?? '', $mostrar),
+                'caja_texto' => $this->texto($atributos['gobernanza_caja_texto'] ?? '', $mostrar),
+                'acto' => $this->texto($atributos['gobernanza_acto'] ?? '', $mostrar),
+                'miembros' => $this->texto($atributos['gobernanza_miembros'] ?? '', $mostrar),
+            ],
+            'icet' => $this->icet($atributos, $mostrar),
+            default => null,
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $atributos
+     * @return array<string, mixed>|null
+     */
+    private function video(array $atributos, bool $mostrar): ?array
+    {
+        $embed = $this->embed(is_string($atributos['video_url'] ?? null) ? $atributos['video_url'] : null);
+        $archivo = $this->medioPublico(is_string($atributos['video_archivo_path'] ?? null) ? $atributos['video_archivo_path'] : null);
+
+        if ($embed === null && $archivo === null) {
+            return null;
+        }
+
+        return [
+            'titulo' => $this->texto($atributos['video_titulo'] ?? '', $mostrar),
+            'descripcion' => $this->texto($atributos['video_descripcion'] ?? '', $mostrar),
+            'embed' => $embed,
+            'archivo' => $archivo,
+            'poster' => $this->imagen(is_string($atributos['video_poster_path'] ?? null) ? $atributos['video_poster_path'] : null),
+            'pie' => $this->texto($atributos['video_pie'] ?? '', $mostrar),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $atributos
+     * @return array<string, mixed>|null
+     */
+    private function icet(array $atributos, bool $mostrar): ?array
+    {
+        if (! (bool) ($atributos['icet_visible'] ?? true)) {
+            return null;
+        }
+
+        $figuras = [];
+        $principal = null;
+
+        foreach (is_array($atributos['icet_figuras'] ?? null) ? $atributos['icet_figuras'] : [] as $figura) {
+            if (! is_array($figura)) {
+                continue;
+            }
+
+            $indicador = $this->texto($figura['indicador'] ?? '', $mostrar);
+            $base = is_numeric($figura['valor_base'] ?? null) ? (int) $figura['valor_base'] : null;
+            $comparado = is_numeric($figura['valor_comparado'] ?? null) ? (int) $figura['valor_comparado'] : null;
+
+            if ($indicador === null) {
+                continue;
+            }
+
+            $fila = ['indicador' => $indicador, 'base' => $base, 'comparado' => $comparado];
+
+            if (mb_strtoupper($indicador) === 'ICET') {
+                $principal = $fila;
+
+                continue;
+            }
+
+            $figuras[] = $fila;
+        }
+
+        $delta = null;
+
+        if ($principal !== null && $principal['base'] !== null && $principal['comparado'] !== null) {
+            $diferencia = $principal['comparado'] - $principal['base'];
+            $delta = ($diferencia > 0 ? '+' : '').$diferencia;
+        }
+
+        return [
+            'base' => $principal['base'] ?? null,
+            'comparado' => $principal['comparado'] ?? null,
+            'delta' => $delta,
+            'anio_base' => $atributos['icet_anio_base'] ?? null,
+            'anio_comparado' => $atributos['icet_anio_comparado'] ?? null,
+            'figuras' => $figuras,
+            'fuente' => $this->texto($atributos['icet_fuente'] ?? '', $mostrar),
+            'boletin' => $this->urlPublica($atributos['icet_boletin_url'] ?? null),
+            'visor' => $this->enlaceConTexto($atributos['icet_enlace'] ?? null, $atributos['icet_enlace_texto'] ?? null),
+        ];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $filas
+     * @return list<array{numero: string, titulo: string, texto: ?string}>
+     */
+    private function items(array $filas, bool $mostrar): array
+    {
+        $items = [];
+
+        foreach ($this->ordenar($filas) as $indice => $fila) {
+            $titulo = $this->texto($fila['titulo'] ?? '', $mostrar);
+
+            if ($titulo === null) {
+                continue;
+            }
+
+            $items[] = [
+                'numero' => trim((string) ($fila['numero'] ?? '')) !== '' ? (string) $fila['numero'] : (string) ($indice + 1),
+                'titulo' => $titulo,
+                'texto' => $this->texto($fila['texto'] ?? '', $mostrar),
+            ];
+        }
+
+        return $items;
     }
 
     /**
@@ -171,15 +310,14 @@ class PlanEstadisticoMicrositio
 
         foreach ($this->ordenar($filas) as $fila) {
             $titulo = $this->texto($fila['titulo'] ?? '', $mostrar);
-            $descripcion = $this->texto($fila['descripcion'] ?? '', $mostrar);
 
-            if ($titulo === null && $descripcion === null) {
+            if ($titulo === null) {
                 continue;
             }
 
             $fases[] = [
-                'titulo' => $titulo ?? '',
-                'descripcion' => $descripcion,
+                'titulo' => $titulo,
+                'descripcion' => $this->texto($fila['descripcion'] ?? '', $mostrar),
             ];
         }
 
@@ -197,27 +335,20 @@ class PlanEstadisticoMicrositio
         foreach ($this->ordenar($filas) as $fila) {
             $original = trim((string) ($fila['norma'] ?? ''));
 
-            if (! $mostrar && ($original === '' || str_contains($original, '[PENDIENTE]'))) {
+            if (! $mostrar && ($original === '' || $original === '[PENDIENTE]' || (str_contains($original, '[PENDIENTE]') && trim((string) ($fila['descripcion'] ?? '')) === ''))) {
                 continue;
             }
 
             $norma = $this->texto($original, $mostrar);
-            $anio = $this->texto($fila['anio'] ?? '', $mostrar);
             $descripcion = $this->texto($fila['descripcion'] ?? '', $mostrar);
 
-            if ($norma === null && $anio === null && $descripcion === null) {
+            if ($norma === null && $descripcion === null) {
                 continue;
             }
 
             $grupo = trim((string) ($fila['grupo'] ?? ''));
-
-            if ($grupo === '') {
-                $grupo = 'Normas';
-            }
-
-            $grupos[$grupo][] = [
+            $grupos[$grupo !== '' ? $grupo : 'Normas'][] = [
                 'norma' => $norma,
-                'anio' => $anio,
                 'descripcion' => $descripcion,
                 'enlace' => $this->urlPublica($fila['enlace'] ?? null),
             ];
@@ -234,37 +365,27 @@ class PlanEstadisticoMicrositio
 
     /**
      * @param  list<array<string, mixed>>  $publicaciones
-     * @return list<array{nombre: ?string, documentos: list<array<string, mixed>>}>
+     * @return list<array<string, mixed>>
      */
     private function documentos(array $publicaciones): array
     {
-        $grupos = [];
+        $items = [];
 
         foreach ($publicaciones as $publicacion) {
             if (($publicacion['tipo'] ?? '') !== 'Plan Estadístico') {
                 continue;
             }
 
-            $nombre = trim((string) ($publicacion['grupo'] ?? ''));
-            $fecha = (string) ($publicacion['fecha'] ?? '');
-            $grupos[$nombre][] = [
+            $acciones = $this->accionesPublicacion($publicacion);
+            $items[] = [
                 'titulo' => (string) ($publicacion['titulo'] ?? ''),
                 'resumen' => trim((string) ($publicacion['resumen'] ?? '')),
-                'anio' => preg_match('/^\d{4}/', $fecha) === 1 ? substr($fecha, 0, 4) : '',
-                'acciones' => $this->accionesPublicacion($publicacion),
+                'url' => $acciones['ver']['url'] ?? $acciones['descarga']['url'] ?? null,
+                'externo' => (bool) ($acciones['ver']['externo'] ?? $acciones['descarga']['externo'] ?? false),
             ];
         }
 
-        $salida = [];
-
-        foreach ($grupos as $nombre => $documentos) {
-            $salida[] = [
-                'nombre' => $nombre !== '' ? $nombre : null,
-                'documentos' => $documentos,
-            ];
-        }
-
-        return $salida;
+        return $items;
     }
 
     /**
@@ -282,8 +403,7 @@ class PlanEstadisticoMicrositio
                 continue;
             }
 
-            $conteo = $fila['conteo'] ?? null;
-            $conteo = is_numeric($conteo) ? (int) $conteo : null;
+            $conteo = is_numeric($fila['conteo'] ?? null) ? (int) $fila['conteo'] : null;
             $detalle = $this->lineas((string) ($fila['detalle'] ?? ''));
 
             if ($conteo !== null && $conteo > 0 && $detalle === [] && $mostrar) {
@@ -304,69 +424,32 @@ class PlanEstadisticoMicrositio
 
     /**
      * @param  list<array<string, mixed>>  $filas
-     * @return list<array{termino: ?string, definicion: ?string}>
+     * @return list<array{nombre: string, url: string, logo: ?string}>
      */
-    private function glosario(array $filas, bool $mostrar): array
+    private function enlaces(array $filas): array
     {
-        $terminos = [];
+        $items = [];
 
         foreach ($this->ordenar($filas) as $fila) {
-            $termino = $this->texto($fila['termino'] ?? '', $mostrar);
-            $definicion = $this->texto($fila['definicion'] ?? '', $mostrar);
-
-            if ($termino === null && $definicion === null) {
+            if (array_key_exists('visible', $fila) && ! $fila['visible']) {
                 continue;
             }
 
-            $terminos[] = [
-                'termino' => $termino,
-                'definicion' => $definicion,
+            $nombre = trim((string) ($fila['nombre'] ?? ''));
+            $url = $this->urlPublica($fila['url'] ?? null);
+
+            if ($nombre === '' || $url === null) {
+                continue;
+            }
+
+            $items[] = [
+                'nombre' => $nombre,
+                'url' => $url,
+                'logo' => $this->imagen(is_string($fila['logo'] ?? null) ? $fila['logo'] : null),
             ];
         }
 
-        return $terminos;
-    }
-
-    /**
-     * @param  array<string, mixed>  $atributos
-     * @return array<string, mixed>|null
-     */
-    private function icet(array $atributos, bool $mostrar): ?array
-    {
-        if (! (bool) ($atributos['icet_visible'] ?? true)) {
-            return null;
-        }
-
-        $figuras = [];
-
-        foreach (is_array($atributos['icet_figuras'] ?? null) ? $atributos['icet_figuras'] : [] as $figura) {
-            if (! is_array($figura)) {
-                continue;
-            }
-
-            $indicador = $this->texto($figura['indicador'] ?? '', $mostrar);
-
-            if ($indicador === null) {
-                continue;
-            }
-
-            $figuras[] = [
-                'indicador' => $indicador,
-                'base' => is_numeric($figura['valor_base'] ?? null) ? (int) $figura['valor_base'] : null,
-                'comparado' => is_numeric($figura['valor_comparado'] ?? null) ? (int) $figura['valor_comparado'] : null,
-            ];
-        }
-
-        return [
-            'titulo' => $this->texto($atributos['icet_titulo'] ?? '', $mostrar),
-            'texto' => $this->texto($atributos['icet_texto'] ?? '', $mostrar),
-            'fuente' => $this->texto($atributos['icet_fuente'] ?? '', $mostrar),
-            'anio_base' => $atributos['icet_anio_base'] ?? null,
-            'anio_comparado' => $atributos['icet_anio_comparado'] ?? null,
-            'figuras' => $figuras,
-            'visor' => $this->enlaceConTexto($atributos['icet_enlace'] ?? null, $atributos['icet_enlace_texto'] ?? null, $mostrar),
-            'boletin' => $this->enlaceConTexto($atributos['icet_boletin_url'] ?? null, $atributos['icet_boletin_texto'] ?? null, $mostrar),
-        ];
+        return $items;
     }
 
     /**
@@ -423,9 +506,59 @@ class PlanEstadisticoMicrositio
     }
 
     /**
-     * @return array{url: string, texto: string, externo: bool}|null
+     * @param  list<array<string, mixed>>  $publicaciones
      */
-    private function enlaceConTexto(mixed $url, mixed $texto, bool $mostrar): ?array
+    private function hayPreviaPublicaciones(array $publicaciones): bool
+    {
+        foreach ($publicaciones as $publicacion) {
+            if (($publicacion['tipo'] ?? '') === 'Plan Estadístico' && is_string($publicacion['vista_previa_url'] ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function embed(?string $url): ?string
+    {
+        $url = $this->urlPublica($url);
+
+        if ($url === null) {
+            return null;
+        }
+
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        $host = preg_replace('/^www\./', '', $host) ?? $host;
+        $path = (string) parse_url($url, PHP_URL_PATH);
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $consulta);
+
+        if (in_array($host, ['youtube.com', 'm.youtube.com', 'youtube-nocookie.com'], true)) {
+            $id = $consulta['v'] ?? null;
+
+            if (! is_string($id) && preg_match('#/(?:embed|shorts)/([A-Za-z0-9_-]{11})#', $path, $coincidencia) === 1) {
+                $id = $coincidencia[1];
+            }
+
+            if (is_string($id) && preg_match('/^[A-Za-z0-9_-]{11}$/', $id) === 1) {
+                return 'https://www.youtube-nocookie.com/embed/'.$id;
+            }
+        }
+
+        if ($host === 'youtu.be' && preg_match('#^/([A-Za-z0-9_-]{11})#', $path, $coincidencia) === 1) {
+            return 'https://www.youtube-nocookie.com/embed/'.$coincidencia[1];
+        }
+
+        if (in_array($host, ['vimeo.com', 'player.vimeo.com'], true) && preg_match('#/(?:video/)?(\d+)#', $path, $coincidencia) === 1) {
+            return 'https://player.vimeo.com/video/'.$coincidencia[1].'?dnt=1';
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{url: string, texto: string}|null
+     */
+    private function enlaceConTexto(mixed $url, mixed $texto): ?array
     {
         $destino = $this->urlPublica($url);
 
@@ -433,10 +566,9 @@ class PlanEstadisticoMicrositio
             return null;
         }
 
-        $etiqueta = $this->texto($texto, $mostrar) ?? $destino;
-        $externo = ! str_starts_with($destino, '/');
+        $etiqueta = trim((string) $texto);
 
-        return ['url' => $destino, 'texto' => $etiqueta, 'externo' => $externo];
+        return ['url' => $destino, 'texto' => $etiqueta !== '' ? $etiqueta : $destino];
     }
 
     private function urlArchivo(?string $path, string $cual, bool $preview, bool $inline): ?string
@@ -445,7 +577,7 @@ class PlanEstadisticoMicrositio
             return null;
         }
 
-        if ($inline && strtolower(pathinfo($path, PATHINFO_EXTENSION)) !== 'pdf') {
+        if ($inline && strtolower(pathinfo((string) $path, PATHINFO_EXTENSION)) !== 'pdf') {
             return null;
         }
 
@@ -466,6 +598,11 @@ class PlanEstadisticoMicrositio
     }
 
     private function imagen(?string $path): ?string
+    {
+        return $this->medioPublico($path);
+    }
+
+    private function medioPublico(?string $path): ?string
     {
         if ($path === null || $path === '' || str_contains($path, '..') || str_contains($path, '\\')) {
             return null;
@@ -541,11 +678,22 @@ class PlanEstadisticoMicrositio
         return $this->texto($fecha, $mostrar);
     }
 
-    private function ancla(string $valor, string $defecto): string
+    private function tituloConEnfasis(string $titulo, ?string $enfasis): string
     {
-        $ancla = preg_replace('/[^a-z0-9\-]/', '', strtolower(trim($valor))) ?? '';
+        $seguro = e($titulo);
 
-        return $ancla !== '' ? $ancla : $defecto;
+        if ($enfasis === null || $enfasis === '[PENDIENTE]' || ! str_contains($titulo, $enfasis)) {
+            return $seguro;
+        }
+
+        return str_replace(e($enfasis), '<em>'.e($enfasis).'</em>', $seguro);
+    }
+
+    private function rotulo(?string $etiqueta, ?string $aprobacion): ?string
+    {
+        $partes = array_values(array_filter([$etiqueta, $aprobacion], fn (?string $parte): bool => $parte !== null && $parte !== '[PENDIENTE]'));
+
+        return $partes === [] ? null : implode(' · ', $partes);
     }
 
     /**
@@ -587,21 +735,5 @@ class PlanEstadisticoMicrositio
         $partes = preg_split('/\R/', $texto) ?: [];
 
         return array_values(array_filter(array_map(trim(...), $partes), fn (string $linea): bool => $linea !== ''));
-    }
-
-    /**
-     * @param  list<array{nombre: ?string, documentos: list<array<string, mixed>>}>  $grupos
-     */
-    private function hayPrevia(array $grupos): bool
-    {
-        foreach ($grupos as $grupo) {
-            foreach ($grupo['documentos'] as $documento) {
-                if ($documento['acciones']['ver']['previa'] ?? false) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
     }
 }

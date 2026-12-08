@@ -1,8 +1,6 @@
 <?php
 
 use App\Models\MicrositioPlanEstadistico;
-use App\Models\MicrositioPublicacion;
-use App\Services\Micrositio\PublicadorMicrositio;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -13,7 +11,11 @@ return new class extends Migration
     /** @var list<string> */
     private array $titulos = [
         'I-PE-04 — Instructivo para el desarrollo del Plan Estadístico Departamental',
+        'Anexo 1 — Plan de acción',
+        'Anexo 2 — Batería de indicadores',
         'Metodología para el desarrollo de planes estadísticos',
+        'Plan Estadístico Nacional (PEN) 2023-2027',
+        'Informes de avance y presentaciones',
     ];
 
     public function up(): void
@@ -70,11 +72,6 @@ return new class extends Migration
         });
 
         $this->copiarImagen();
-
-        MicrositioPlanEstadistico::query()->create(MicrositioPlanEstadistico::semilla());
-        app(PublicadorMicrositio::class)->publicar('plan_estadistico');
-
-        $this->sembrarDocumentos();
     }
 
     public function down(): void
@@ -107,79 +104,6 @@ return new class extends Migration
         if (! is_file($destino)) {
             copy($origen, $destino);
         }
-    }
-
-    private function sembrarDocumentos(): void
-    {
-        $documentos = [
-            [
-                'tipo' => 'Plan Estadístico',
-                'titulo' => $this->titulos[0],
-                'fecha' => '2024-03-04',
-                'resumen' => 'v01, 2024',
-                'grupo' => 'Lineamientos departamentales',
-                'enlace' => 'https://devx.meta.gov.co/media/centrodocumentacion/2024/03/04/I-PE-04_INSTRUCTIVO_PARA_EL_DESARROLLO_DEL_PLAN_ESTAD%C3%8DSTICO_DEPARTAMENTAL_V1.pdf',
-                'es_ejemplo' => false,
-                'orden' => 100,
-            ],
-            [
-                'tipo' => 'Plan Estadístico',
-                'titulo' => $this->titulos[1],
-                'fecha' => '2020-01-01',
-                'resumen' => '2020',
-                'grupo' => 'Lineamientos departamentales',
-                'enlace' => 'https://www.dane.gov.co/files/sen/planificacion/metodologia/metodologia-desarrollo-planes-estadisticos.pdf',
-                'es_ejemplo' => false,
-                'orden' => 110,
-            ],
-        ];
-
-        $nuevos = [];
-
-        foreach ($documentos as $documento) {
-            $registro = MicrositioPublicacion::query()->create($documento);
-            $nuevos[] = [
-                'id' => (int) $registro->getKey(),
-                'atributos' => $registro->atributosPublicables(),
-            ];
-        }
-
-        $this->anexarPublicaciones($nuevos);
-    }
-
-    /**
-     * @param  list<array{id: int, atributos: array<string, mixed>}>  $nuevos
-     */
-    private function anexarPublicaciones(array $nuevos): void
-    {
-        $seccion = DB::table('micrositio_secciones')->where('clave', 'publicaciones')->first();
-        $payload = ['registros' => []];
-
-        if ($seccion && is_string($seccion->publicado)) {
-            $decodificado = json_decode($seccion->publicado, true);
-            if (is_array($decodificado) && is_array($decodificado['registros'] ?? null)) {
-                $payload = $decodificado;
-            }
-        }
-
-        $payload['registros'] = array_values(array_merge($payload['registros'], $nuevos));
-        usort($payload['registros'], function (array $a, array $b): int {
-            $orden = ((int) ($a['atributos']['orden'] ?? 0)) <=> ((int) ($b['atributos']['orden'] ?? 0));
-
-            return $orden !== 0 ? $orden : ((int) $a['id']) <=> ((int) $b['id']);
-        });
-
-        $valores = [
-            'publicado' => json_encode($payload, JSON_THROW_ON_ERROR),
-            'publicado_en' => now(),
-            'updated_at' => now(),
-        ];
-
-        if ($seccion === null) {
-            $valores['created_at'] = now();
-        }
-
-        DB::table('micrositio_secciones')->updateOrInsert(['clave' => 'publicaciones'], $valores);
     }
 
     /**

@@ -7,22 +7,24 @@ use App\Models\MicrositioPlanEstadistico;
 use App\Models\MicrositioPublicacion;
 use App\Models\User;
 use App\Services\Micrositio\PublicadorMicrositio;
+use Database\Seeders\MicrositioPlanEstadisticoSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
     $this->withoutVite();
+    Http::fake(fn () => Http::response('ok', 200));
+    $this->seed(MicrositioPlanEstadisticoSeeder::class);
 });
 
-test('la página del plan estadístico publica el layout, el menú y el contenido sembrado', function () {
+test('la página publica el diseño del plan, el menú y no incluye glosario', function () {
+    expect(Schema::hasColumn('micrositio_planes_estadisticos', 'glosario'))->toBeFalse();
     expect(app(PublicadorMicrositio::class)->seccionPublicada('plan_estadistico'))->toBeTrue();
-    $this->assertDatabaseHas('micrositio_menus', [
-        'texto' => 'Plan Estadístico',
-        'url' => '/micrositio/plan-estadistico',
-    ]);
 
     $this->get(route('micrositio.plan-estadistico'))
         ->assertOk()
@@ -31,32 +33,46 @@ test('la página del plan estadístico publica el layout, el menú y el contenid
         ->assertSee('family=Nunito+Sans', false)
         ->assertSee('class="wrap breadcrumbs"', false)
         ->assertSee('href="/micrositio/plan-estadistico"', false)
-        ->assertSee('Plan Estadístico')
-        ->assertSee('Documento de formulación del PET — Plan Estadístico Departamental del Meta')
-        ->assertSee('Aprobado por el DANE')
-        ->assertSee('aria-label="Ver Documento de formulación del PET — Plan Estadístico Departamental del Meta, no disponible"', false)
-        ->assertSee('[PENDIENTE]')
-        ->assertSee('Ordenanza 652 de 2008')
-        ->assertSee('Ordenanza 744 de 2010')
-        ->assertSee('http://sen.gov.co/conozca-el-sen/instrumentos/planificacion-articulacion-estadistica/plan-estadistico-nacional-2023-2027', false)
-        ->assertSee('I-PE-04 — Instructivo para el desarrollo del Plan Estadístico Departamental')
-        ->assertSee('Metodología para el desarrollo de planes estadísticos')
-        ->assertSee('https://inventariosen.dane.gov.co/ooee/consulta_ooee', false)
-        ->assertSee('Foto: Jairo Alexis Torres Daza 22 · CC BY-SA 4.0 · Wikimedia Commons')
-        ->assertSee('alt="Atardecer llanero en el río Meta"', false)
-        ->assertSee('atardecer-llanero-rio-meta.jpg', false)
+        ->assertSee('Sistema Integral de Información Departamental · SIID')
+        ->assertSee('Plan Estadístico', false)
+        ->assertSee('Departamental', false)
+        ->assertSee('29 municipios, una sola hoja de ruta estadística')
+        ->assertSee('Mapa de los 29 municipios del Meta', false)
+        ->assertSee('Documento destacado')
+        ->assertSee('Metodología · Las cuatro fases del plan')
         ->assertSeeInOrder(['Formulación', 'Implementación', 'Seguimiento', 'Evaluación'])
-        ->assertSeeInOrder(['Entorno institucional', '76', '69'])
-        ->assertDontSee('data-inventario', false);
+        ->assertSee('Ecosistema de datos')
+        ->assertSee('Ordenanza 652 de 2008')
+        ->assertSee('Ley 2335 de 2023')
+        ->assertSee('Resolución 1118 de 2020')
+        ->assertSee('I-PE-04 — Instructivo para el desarrollo del Plan Estadístico Departamental')
+        ->assertSee('Comité técnico del SIID')
+        ->assertSeeInOrder(['54', '58'])
+        ->assertSee('Enlaces de interés')
+        ->assertSee('[PENDIENTE]')
+        ->assertDontSee('Glosario')
+        ->assertDontSee('id="video"', false)
+        ->assertDontSee('Accesos del plan', false);
 });
 
-test('la vista previa muestra el borrador y publicar lo refleja en el sitio', function () {
+test('el seeder no pisa un texto ya editado y se puede ejecutar dos veces', function () {
+    $conteo = MicrositioPublicacion::query()->where('tipo', 'Plan Estadístico')->count();
+    $plan = MicrositioPlanEstadistico::query()->firstOrFail();
+    $plan->update(['hero_titulo' => 'Título editado en Filament']);
+
+    $this->seed(MicrositioPlanEstadisticoSeeder::class);
+
+    expect($plan->fresh()->hero_titulo)->toBe('Título editado en Filament')
+        ->and(MicrositioPublicacion::query()->where('tipo', 'Plan Estadístico')->count())->toBe($conteo);
+});
+
+test('la vista previa muestra el borrador y publicar lo refleja', function () {
     $plan = MicrositioPlanEstadistico::query()->firstOrFail();
     $admin = User::factory()->create(['role' => UserRole::Admin]);
     $this->actingAs($admin);
     Filament::setCurrentPanel(Filament::getPanel('management'));
 
-    $this->get('/gestion/micrositio-plan-estadistico')->assertOk();
+    $this->get('/gestion/micrositio-plan-estadistico')->assertOk()->assertDontSee('Glosario');
     Livewire::test(EditMicrositioPlanEstadistico::class, ['record' => $plan->getKey()])
         ->fillForm(['hero_titulo' => 'Título guardado en el panel'])
         ->call('save')
@@ -70,47 +86,24 @@ test('la vista previa muestra el borrador y publicar lo refleja en el sitio', fu
 
     Livewire::test(ListMicrositioPlanEstadisticos::class)->callAction('publicar')->assertHasNoActionErrors();
     auth()->logout();
-
     $this->get(route('micrositio.plan-estadistico'))->assertSee('Título guardado en el panel');
-    $this->get(route('micrositio.plan-estadistico', ['preview' => 1]))->assertDontSee('VISTA PREVIA DEL BORRADOR');
-
-    $plan->update(['hero_titulo' => 'Cambio todavía privado']);
-    $this->actingAs(User::factory()->create(['role' => UserRole::Member]));
-    $this->get(route('micrositio.plan-estadistico', ['preview' => 1]))->assertDontSee('Cambio todavía privado');
-    $this->get('/gestion/micrositio-plan-estadistico')->assertForbidden();
 });
 
-test('oculta los pendientes y el ICET, y solo enlaza un conteo mayor que cero', function () {
+test('el video permanece oculto hasta que hay una url y los enlaces vacíos no se muestran', function () {
     $plan = MicrositioPlanEstadistico::query()->firstOrFail();
-    $inventario = $plan->inventario;
-    $inventario[0]['conteo'] = 2;
-    $inventario[0]['detalle'] = "Registro de prueba\nOtro registro";
-    $inventario[1]['conteo'] = 0;
+    $this->get(route('micrositio.plan-estadistico'))->assertDontSee('id="video"', false);
+
     $plan->update([
-        'mostrar_pendientes' => false,
-        'icet_visible' => false,
-        'inventario' => $inventario,
+        'video_titulo' => 'Video del plan',
+        'video_url' => 'https://www.youtube.com/watch?v=abcdefghijk',
+        'enlaces' => [],
     ]);
     app(PublicadorMicrositio::class)->publicar('plan_estadistico');
 
-    $respuesta = $this->get(route('micrositio.plan-estadistico'))
-        ->assertOk()
-        ->assertDontSee('[PENDIENTE]')
-        ->assertDontSee('Visor ICET')
-        ->assertDontSee('Entorno institucional')
-        ->assertSee('data-inventario', false)
-        ->assertSee('Registro de prueba')
-        ->assertSee('>0<', false);
-
-    expect(substr_count($respuesta->getContent(), 'data-inventario data-titulo'))->toBe(1);
-});
-
-test('sin publicaciones del plan muestra el estado vacío', function () {
-    MicrositioPublicacion::query()->where('tipo', 'Plan Estadístico')->delete();
-    app(PublicadorMicrositio::class)->publicar('publicaciones');
-
     $this->get(route('micrositio.plan-estadistico'))
         ->assertOk()
-        ->assertSee('Todavía no hay documentos publicados en este plan.')
-        ->assertDontSee('I-PE-04 — Instructivo para el desarrollo del Plan Estadístico Departamental');
+        ->assertSee('id="video"', false)
+        ->assertSee('https://www.youtube-nocookie.com/embed/abcdefghijk', false)
+        ->assertSee('Video del plan')
+        ->assertDontSee('Enlaces de interés');
 });

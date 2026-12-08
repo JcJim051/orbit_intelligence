@@ -14,20 +14,16 @@ class MicrositioPlanEstadisticoFactory extends Factory
     {
         return [
             'hero_titulo' => 'Plan Estadístico Departamental del Meta',
-            'hero_boton' => 'Ver documento',
-            'hero_boton_ancla' => 'documento-destacado',
-            'documento_etiqueta' => 'Documento destacado',
             'documento_titulo' => 'Documento de formulación del PET — Plan Estadístico Departamental del Meta',
-            'documento_aprobacion' => 'Aprobado por el DANE',
-            'accesos' => [],
-            'fases_titulo' => 'Fases',
             'fases' => [],
+            'tarjetas' => [],
+            'diagnostico_items' => [],
             'normas' => [],
             'inventario' => [],
-            'icet_visible' => true,
-            'icet_titulo' => 'ICET',
             'icet_figuras' => [],
-            'glosario' => [],
+            'enlaces' => [],
+            'mostrar_mapa' => true,
+            'icet_visible' => true,
             'mostrar_pendientes' => true,
         ];
     }
