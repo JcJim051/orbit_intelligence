@@ -113,6 +113,32 @@ class ContenidoMicrositio
             && ! str_contains($path, '\\');
     }
 
+    public function urlPublica(mixed $url): ?string
+    {
+        if (! is_string($url)) {
+            return null;
+        }
+
+        $url = trim($url);
+
+        if ($url === '') {
+            return null;
+        }
+
+        if (str_starts_with($url, '/') && ! str_starts_with($url, '//') && ! str_contains($url, '\\')) {
+            return $url;
+        }
+
+        $partes = parse_url($url);
+        $esquema = strtolower((string) (is_array($partes) ? ($partes['scheme'] ?? '') : ''));
+
+        if (! in_array($esquema, ['http', 'https'], true) || ! is_array($partes) || ! isset($partes['host'])) {
+            return null;
+        }
+
+        return $url;
+    }
+
     /**
      * @param  array<string, mixed>  $atributos
      * @return array<string, mixed>
@@ -229,6 +255,8 @@ class ContenidoMicrositio
             'fecha' => (string) ($atributos['fecha'] ?? ''),
             'resumen' => (string) $atributos['resumen'],
             'es_ejemplo' => (bool) $atributos['es_ejemplo'],
+            'grupo' => (string) ($atributos['grupo'] ?? ''),
+            'enlace' => $this->urlPublica($atributos['enlace'] ?? null),
             'formato' => $formato ?: 'DOC',
             'peso' => $bytes === null ? null : ($bytes >= 1048576
                 ? number_format($bytes / 1048576, 1, ',', '.').' MB'

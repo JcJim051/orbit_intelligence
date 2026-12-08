@@ -8,6 +8,7 @@ use App\Models\MicrositioIndicador;
 use App\Models\MicrositioMapa;
 use App\Models\MicrositioMenu;
 use App\Models\MicrositioPie;
+use App\Models\MicrositioPlanEstadistico;
 use App\Models\MicrositioPolitica;
 use App\Models\MicrositioPublicacion;
 use App\Models\MicrositioSeccion;
@@ -36,6 +37,7 @@ class PublicadorMicrositio
             'pie' => MicrositioPie::class,
             'politicas' => MicrositioPolitica::class,
             'mapa' => MicrositioMapa::class,
+            'plan_estadistico' => MicrositioPlanEstadistico::class,
         ];
     }
 
@@ -137,7 +139,9 @@ class PublicadorMicrositio
         $modelo = $this->modelo($seccion);
         $consulta = $modelo::query();
 
-        if (! in_array($seccion, ['hero', 'pie', 'mapa'], true)) {
+        if ($seccion === 'plan_estadistico') {
+            $consulta->orderBy('id');
+        } elseif (! in_array($seccion, ['hero', 'pie', 'mapa'], true)) {
             $consulta->orderBy('orden')->orderBy('id');
         }
 
@@ -203,8 +207,9 @@ class PublicadorMicrositio
             'temas' => ['slug', 'nombre', 'orden'],
             'politicas' => ['slug', 'nombre', 'descripcion', 'objetivo', 'ordenanza', 'vigencia', 'responsable', 'orden', 'es_ejemplo', 'documentos', 'nombres_documentos'],
             'indicadores' => ['codigo', 'nombre', 'tema_slug', 'tema_nombre', 'dashboard_uuid', 'descripcion', 'es_publico', 'es_ejemplo', 'conjunto_datos', 'tabular_data_source_id', 'tabular_data_source_version', 'orden'],
-            'publicaciones' => ['tipo', 'titulo', 'fecha', 'resumen', 'archivo_path', 'nombre_archivo', 'es_ejemplo', 'orden'],
+            'publicaciones' => ['tipo', 'titulo', 'fecha', 'resumen', 'archivo_path', 'nombre_archivo', 'es_ejemplo', 'orden', 'grupo', 'enlace'],
             'menu' => ['texto', 'url', 'orden'],
+            'plan_estadistico' => MicrositioPlanEstadistico::CLAVES,
             'pie' => ['direccion', 'horario', 'conmutador', 'linea_gratuita', 'anticorrupcion', 'correo', 'judiciales'],
             'mapa' => ['mostrar_bloque', 'capa_principal', 'capas_adicionales', 'periodo_modo', 'periodo_fijo', 'paleta', 'polaridad', 'texto_tarjeta', 'texto_cta', 'url_cta', 'url_ficha_tecnica', 'url_indicadores_municipio'],
             default => [],

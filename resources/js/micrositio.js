@@ -213,11 +213,30 @@ function montarContadores() {
     });
 }
 
+function montarInventario() {
+    document.querySelectorAll('[data-inventario]:not([data-listo])').forEach(boton => {
+        boton.dataset.listo = '1';
+        boton.addEventListener('click', () => {
+            const nodo = boton.parentElement?.querySelector('[data-inventario-detalle]');
+            let lineas = [];
+            try {
+                const datos = JSON.parse(nodo?.textContent || '[]');
+                lineas = Array.isArray(datos) ? datos : [];
+            } catch {
+                lineas = [];
+            }
+            const lista = lineas.map(linea => `<li>${escapar(linea)}</li>`).join('');
+            abrirModal(`<h3 id="modal-titulo">${escapar(boton.dataset.titulo || '')}</h3>${lista ? `<ul>${lista}</ul>` : ''}`);
+        });
+    });
+}
+
 function iniciarContenido() {
     iniciarPoliticas();
     prepararMenu();
     iniciarModal();
     montarContadores();
+    montarInventario();
     observarMapaInicio();
 
     const repo = document.querySelector('[data-publication-repository]');

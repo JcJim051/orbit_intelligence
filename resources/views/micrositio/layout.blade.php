@@ -1,5 +1,5 @@
 @php
-    $rutasNavegacion = [route('micrositio.inicio', [], false), route('micrositio.indicadores', [], false), route('micrositio.politicas', [], false), route('micrositio.publicaciones', [], false)];
+    $rutasNavegacion = [route('micrositio.inicio', [], false), route('micrositio.indicadores', [], false), route('micrositio.politicas', [], false), route('micrositio.publicaciones', [], false), route('micrositio.plan-estadistico', [], false)];
     $enlace = function (string $url) use ($contenido): string {
         if (! ($contenido['preview'] ?? false) || ! str_starts_with($url, '/')) {
             return $url;
@@ -73,6 +73,8 @@
                 if (request()->filled('i') && isset($seleccionado)) {
                     $migas[] = ['nombre' => $seleccionado['nombre'], 'url' => null];
                 }
+            } elseif (request()->routeIs('micrositio.plan-estadistico')) {
+                $migas[] = ['nombre' => 'Plan Estadístico', 'url' => null];
             } elseif (request()->routeIs('micrositio.geovisores.*')) {
                 $migas[] = ['nombre' => 'Geovisores', 'url' => request()->routeIs('micrositio.geovisores.show') ? route('micrositio.geovisores.index', [], false) : null];
                 if (request()->routeIs('micrositio.geovisores.show')) {

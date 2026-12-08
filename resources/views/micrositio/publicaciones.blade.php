@@ -34,9 +34,13 @@
     <div class="repository-actions">
         @if($documento['vista_previa_url'])
             <button type="button" class="btn out" data-pdf-preview="{{ $documento['vista_previa_url'] }}" data-document-name="{{ $documento['titulo'] }}" data-download-url="{{ $documento['archivo_url'] }}" aria-label="Ver {{ $documento['titulo'] }}">Ver</button>
+        @elseif(! empty($documento['enlace']))
+            <a class="btn out" href="{{ $documento['enlace'] }}" target="_blank" rel="noopener noreferrer" aria-label="Ver {{ $documento['titulo'] }}">Ver</a>
         @endif
         @if($documento['archivo_url'])
             <a class="btn" href="{{ $documento['archivo_url'] }}" download aria-label="Descargar {{ $documento['titulo'] }}">Descargar</a>
+        @elseif(! empty($documento['enlace']))
+            <a class="btn" href="{{ $documento['enlace'] }}" target="_blank" rel="noopener noreferrer" aria-label="Descargar {{ $documento['titulo'] }}">Descargar</a>
         @else
             <small>Archivo pendiente</small>
         @endif

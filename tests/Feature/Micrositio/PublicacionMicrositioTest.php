@@ -193,11 +193,12 @@ test('el repositorio usa publicaciones del panel y mantiene los borradores priva
         ->callAction('publicar')->assertHasNoActionErrors();
     auth()->logout();
     $this->get($url)->assertSee('Anuario del repositorio')->assertSee('Resumen administrado');
-    $publicacion = MicrositioPublicacion::query()->firstOrFail();
+    $publicacion = MicrositioPublicacion::query()->where('titulo', 'Anuario del repositorio')->firstOrFail();
     $publicacion->update(['titulo' => 'Cambio todavía privado']);
     $this->get($url.'?preview=1')->assertSee('Anuario del repositorio')->assertDontSee('Cambio todavía privado');
     $publicacion->delete();
     $this->get($url)->assertSee('Anuario del repositorio');
+    MicrositioPublicacion::query()->delete();
     app(PublicadorMicrositio::class)->publicar('publicaciones');
     $this->get($url)->assertDontSee('Anuario del repositorio')->assertSee('Todavía no hay publicaciones disponibles.');
 });
