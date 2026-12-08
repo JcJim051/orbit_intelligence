@@ -20,17 +20,23 @@ beforeEach(function () {
     $this->withoutVite();
 });
 
-test('los mini banners enlazan páginas del micrositio sin imagen fija y desaparecen si no hay un par válido', function () {
+test('los mini banners muestran las fotos de ejemplo y desaparecen si no hay un par válido', function () {
     $this->seed(MicrositioMinibannerSeeder::class);
     $this->seed(MicrositioMinibannerSeeder::class);
 
     expect(MicrositioMinibanner::query()->count())->toBe(4)
-        ->and(MicrositioMinibanner::query()->whereNotNull('imagen_path')->count())->toBe(0);
+        ->and(MicrositioMinibanner::query()->whereNotNull('imagen_path')->count())->toBe(4);
 
     $this->get(route('micrositio.inicio'))
         ->assertOk()
         ->assertSee('data-columnas="4"', false)
-        ->assertSee('class="minibanner sin-foto"', false)
+        ->assertSee('class="minibanner con-foto"', false)
+        ->assertSee('minibanner-foto', false)
+        ->assertSee('minibanner-velo', false)
+        ->assertSee('banner_foto_1.jpg', false)
+        ->assertSee('banner_foto_4.jpg', false)
+        ->assertSee('CC BY-SA 4.0', false)
+        ->assertSee('CC BY 3.0', false)
         ->assertSee('href="/micrositio/plan-estadistico"', false)
         ->assertSee('href="/micrositio/indicadores"', false)
         ->assertSee('href="/micrositio/publicaciones"', false)
@@ -38,23 +44,28 @@ test('los mini banners enlazan páginas del micrositio sin imagen fija y desapar
         ->assertSee('Plan Estadístico')
         ->assertSee('--bn-color: #008C3A', false)
         ->assertSee('minibanner-circulo', false)
-        ->assertDontSee('minibanner-velo', false)
         ->assertDontSee('Esta sección aún no se publica')
-        ->assertDontSee('background-image', false);
+        ->assertDontSee('banner_foto_5.jpg', false)
+        ->assertDontSee('banner_foto_6.jpg', false);
 
-    $bannerCredito = MicrositioMinibanner::query()->where('url', '/micrositio/plan-estadistico')->firstOrFail();
-    $bannerCredito->update(['credito' => 'Foto: río Meta, CC BY-SA 4.0', 'color_circulo' => '#1F5FA8']);
-    app(PublicadorMicrositio::class)->publicar('minibanners');
-
-    $this->get(route('micrositio.inicio'))
-        ->assertSee('Foto: río Meta, CC BY-SA 4.0')
-        ->assertSee('title="Foto: río Meta, CC BY-SA 4.0"', false)
-        ->assertSee('--bn-color: #1F5FA8', false);
-
-    $banner = MicrositioMinibanner::query()->where('url', '/micrositio/indicadores')->firstOrFail();
-    $banner->update(['titulo' => 'Indicadores editados']);
+    $propio = MicrositioMinibanner::query()->where('url', '/micrositio/indicadores')->firstOrFail();
+    $propio->update([
+        'titulo' => 'Indicadores editados',
+        'imagen_path' => 'micrositio/minibanners/subida-filament.jpg',
+        'credito' => 'Crédito cargado en Filament',
+    ]);
     $this->seed(MicrositioMinibannerSeeder::class);
-    expect($banner->fresh()->titulo)->toBe('Indicadores editados');
+    expect($propio->fresh()->titulo)->toBe('Indicadores editados')
+        ->and($propio->fresh()->imagen_path)->toBe('micrositio/minibanners/subida-filament.jpg')
+        ->and($propio->fresh()->credito)->toBe('Crédito cargado en Filament');
+
+    $vacio = MicrositioMinibanner::query()->where('url', '/micrositio/publicaciones')->firstOrFail();
+    $vacio->update(['imagen_path' => null, 'credito' => null]);
+    app(PublicadorMicrositio::class)->publicar('minibanners');
+    $this->seed(MicrositioMinibannerSeeder::class);
+    expect($vacio->fresh()->imagen_path)->toBe('micrositio/minibanners/banner_foto_3.jpg')
+        ->and($vacio->fresh()->credito)->toContain('Villavicencio');
+    $this->get(route('micrositio.inicio'))->assertSee('banner_foto_3.jpg', false);
 
     MicrositioMinibanner::query()->update(['activo' => false]);
     app(PublicadorMicrositio::class)->publicar('minibanners');

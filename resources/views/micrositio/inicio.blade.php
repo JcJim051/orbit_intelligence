@@ -8,7 +8,7 @@
             <ul class="minibanners" data-columnas="{{ $columnas }}">
                 @foreach ($contenido['minibanners'] as $banner)
                     <li>
-                        <a class="minibanner {{ $banner['imagen'] ? 'con-foto' : 'sin-foto' }}" href="{{ $banner['url'] }}" style="--bn-color: {{ $banner['color'] }}" @if ($banner['credito']) title="{{ $banner['credito'] }}" @endif @if ($banner['nueva_pestana']) target="_blank" rel="noopener noreferrer" @endif>
+                        <a class="minibanner {{ $banner['imagen'] ? 'con-foto' : 'sin-foto' }}" href="{{ $banner['url'] }}" style="--bn-color: {{ $banner['color'] }}" @if ($banner['nueva_pestana']) target="_blank" rel="noopener noreferrer" @endif>
                             @if ($banner['imagen'])
                                 <img class="minibanner-foto" src="{{ $banner['imagen'] }}" alt="">
                                 <span class="minibanner-velo" aria-hidden="true"></span>
@@ -21,12 +21,12 @@
                                         <x-micrositio.icono-linea :nombre="$banner['icono']" />
                                     @endif
                                 </span>
-                                <strong>{{ $banner['titulo'] }}</strong>
+                                <span class="minibanner-titulo">{{ $banner['titulo'] }}</span>
                             </span>
-                            @if ($banner['credito'])
-                                <small class="minibanner-credito">{{ $banner['credito'] }}</small>
-                            @endif
                         </a>
+                        @if ($banner['credito'])
+                            <p class="minibanner-credito">{{ $banner['credito'] }}</p>
+                        @endif
                     </li>
                 @endforeach
             </ul>
