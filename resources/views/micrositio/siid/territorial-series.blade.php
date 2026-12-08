@@ -28,6 +28,7 @@
         <p class="territorial-series-summary" data-territorial-series-summary aria-live="polite"></p>
         <div class="territorial-chart-wrap">
             <svg data-territorial-chart class="territorial-chart" viewBox="0 0 900 320" role="img" aria-label="Evolución histórica del indicador"></svg>
+            <div class="territorial-chart-tooltip" data-territorial-chart-tooltip role="tooltip" aria-live="polite" hidden></div>
         </div>
 
         <div class="territorial-table-wrap">
