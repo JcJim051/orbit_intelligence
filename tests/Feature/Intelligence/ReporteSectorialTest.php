@@ -865,6 +865,10 @@ class ReporteSectorialTest extends TestCase
         $seguimiento = $this->seguimientoConPasiva();
         $techoPropio = Techo::query()->where('dependencia_id', $this->planeacion->id)->firstOrFail();
         $techoAjeno = Techo::query()->where('dependencia_id', $this->agricultura->id)->firstOrFail();
+        $techoPropio->loadSum('lineas as techo_comprometido_pasiva', 'compromisos');
+        $techoPropio->loadSum('lineas as techo_obligado_pasiva', 'obligaciones');
+        $comprometidoAnterior = $techoPropio->valorReferencia('comprometido');
+        $obligadoAnterior = $techoPropio->valorReferencia('obligado');
 
         $this->actingAs($this->sectorPlaneacion);
         $this->post(route('intelligence.reporte-mensual.store'), ['vigencia' => 2026, 'mes' => 9])->assertForbidden();
@@ -889,6 +893,27 @@ class ReporteSectorialTest extends TestCase
         $this->assertSame(OrigenCambioTecho::AjusteManual, $ultimo->origen);
         $this->assertSame($this->gerencia->id, $ultimo->user_id);
         $this->assertNotNull($ultimo->soporte_sha256);
+        $this->assertSame(number_format($comprometidoAnterior, 2, '.', ''), $ultimo->comprometido_anterior);
+        $this->assertSame('274450000.00', $ultimo->comprometido_nuevo);
+        $this->assertSame(number_format($obligadoAnterior, 2, '.', ''), $ultimo->obligado_anterior);
+        $this->assertSame('165240000.00', $ultimo->obligado_nuevo);
+
+        $this->getJson(route('intelligence.reporte-mensual.proyectos.detalle', [
+            $seguimiento,
+            $techoPropio->proyecto_id,
+            'dependencia' => $this->planeacion->id,
+            'relacion' => 'historial_techos',
+            'techo' => $techoPropio->id,
+        ]))
+            ->assertOk()
+            ->assertJsonFragment([
+                'label' => 'Comprometido',
+                'valor' => '$'.number_format($comprometidoAnterior, 0, ',', '.').' → $274.450.000',
+            ])
+            ->assertJsonFragment([
+                'label' => 'Obligado',
+                'valor' => '$'.number_format($obligadoAnterior, 0, ',', '.').' → $165.240.000',
+            ]);
     }
 
     public function test_la_ejecucion_que_supera_el_techo_de_la_pasiva_se_rechaza(): void
