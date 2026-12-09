@@ -25,7 +25,9 @@ use App\Models\MicrositioHero;
 use App\Models\MicrositioIndicador;
 use App\Models\MicrositioMapa;
 use App\Models\MicrositioMenu;
+use App\Models\MicrositioMinibanner;
 use App\Models\MicrositioPie;
+use App\Models\MicrositioPlanEstadistico;
 use App\Models\MicrositioPolitica;
 use App\Models\MicrositioPublicacion;
 use App\Models\MicrositioSeccion;
@@ -169,8 +171,10 @@ class AppServiceProvider extends ServiceProvider
             MicrositioIndicador::class,
             MicrositioPublicacion::class,
             MicrositioMenu::class,
+            MicrositioMinibanner::class,
             MicrositioPie::class,
             MicrositioPolitica::class,
+            MicrositioPlanEstadistico::class,
             MicrositioMapa::class,
             MicrositioSeccion::class,
             PasivaRubro::class,

@@ -30,7 +30,10 @@ class ContenidoMicrositio
 
         $hero = $leer('hero')[0]['atributos'] ?? [];
         $pie = $leer('pie')[0]['atributos'] ?? [];
-        $cifras = array_map(fn (array $registro): array => $this->cifra($registro['atributos']), $leer('cifras'));
+        $cifras = array_values(array_filter(
+            array_map(fn (array $registro): array => $this->cifra($registro['atributos']), $leer('cifras')),
+            fn (array $cifra): bool => ($cifra['activo'] ?? true) !== false,
+        ));
         $contadores = array_values(array_filter($cifras, fn (array $cifra): bool => $cifra['es_contador']));
         $presupuestales = array_values(array_filter($cifras, fn (array $cifra): bool => ! $cifra['es_contador']));
         $heroNuevo = array_key_exists('eyebrow', $hero);
@@ -75,10 +78,11 @@ class ContenidoMicrositio
                 'tabular_data_source_version' => $registro['atributos']['tabular_data_source_version'] ?: null,
             ], $leer('indicadores')),
             'publicaciones' => array_map(fn (array $registro): array => $this->publicacion($registro, $preview), $leer('publicaciones')),
-            'menu' => array_map(fn (array $registro): array => [
+            'menu' => array_values(array_map(fn (array $registro): array => [
                 'texto' => (string) $registro['atributos']['texto'],
                 'url' => (string) $registro['atributos']['url'],
-            ], $leer('menu')),
+            ], array_filter($leer('menu'), fn (array $registro): bool => ($registro['atributos']['activo'] ?? true) !== false))),
+            'minibanners' => $this->minibanners($leer('minibanners')),
             'mapa' => $this->mapa->armar($preview),
             'contacto' => [
                 'direccion' => (string) ($pie['direccion'] ?? ''),
@@ -90,6 +94,72 @@ class ContenidoMicrositio
                 'judiciales' => (string) ($pie['judiciales'] ?? ''),
             ],
         ];
+    }
+
+    /**
+     * @param  list<array{id: int, atributos: array<string, mixed>}>  $registros
+     * @return list<array{titulo: string, url: string, nueva_pestana: bool, imagen: ?string, icono: ?string, icono_url: ?string, color: string, credito: ?string}>
+     */
+    private function minibanners(array $registros): array
+    {
+        $items = [];
+
+        foreach ($registros as $registro) {
+            $atributos = $registro['atributos'];
+
+            if (($atributos['activo'] ?? true) === false) {
+                continue;
+            }
+
+            $titulo = trim((string) ($atributos['titulo'] ?? ''));
+            $url = $this->urlPublica($atributos['url'] ?? null);
+
+            if ($titulo === '' || $url === null) {
+                continue;
+            }
+
+            $icono = (string) ($atributos['icono'] ?? '');
+
+            $items[] = [
+                'titulo' => $titulo,
+                'url' => $url,
+                'nueva_pestana' => (bool) ($atributos['nueva_pestana'] ?? false),
+                'imagen' => $this->archivoPublico($atributos['imagen_path'] ?? null),
+                'icono' => in_array($icono, ['plan', 'indicadores', 'publicaciones', 'politicas'], true) ? $icono : null,
+                'icono_url' => $this->archivoPublico($atributos['icono_path'] ?? null),
+                'color' => $this->colorCirculo($atributos['color_circulo'] ?? null),
+                'credito' => $this->texto($atributos['credito'] ?? null, ''),
+                'orden' => (int) ($atributos['orden'] ?? 0),
+            ];
+        }
+
+        usort($items, fn (array $a, array $b): int => $a['orden'] <=> $b['orden']);
+
+        if (! in_array(count($items), [2, 4, 6, 8], true)) {
+            return [];
+        }
+
+        return $items;
+    }
+
+    private function colorCirculo(mixed $color): string
+    {
+        $hex = strtoupper(trim((string) $color));
+
+        return preg_match('/^#[0-9A-F]{6}$/', $hex) === 1 ? $hex : '#008C3A';
+    }
+
+    private function archivoPublico(mixed $path): ?string
+    {
+        if (! is_string($path) || $path === '' || str_contains($path, '..') || str_contains($path, '\\')) {
+            return null;
+        }
+
+        if (! str_starts_with($path, 'micrositio/') || ! Storage::disk('public')->exists($path)) {
+            return null;
+        }
+
+        return Storage::disk('public')->url($path);
     }
 
     public function urlBanner(bool $preview): ?string
@@ -111,6 +181,32 @@ class ContenidoMicrositio
         return str_starts_with($path, 'micrositio/')
             && ! str_contains($path, '..')
             && ! str_contains($path, '\\');
+    }
+
+    public function urlPublica(mixed $url): ?string
+    {
+        if (! is_string($url)) {
+            return null;
+        }
+
+        $url = trim($url);
+
+        if ($url === '') {
+            return null;
+        }
+
+        if (str_starts_with($url, '/') && ! str_starts_with($url, '//') && ! str_contains($url, '\\')) {
+            return $url;
+        }
+
+        $partes = parse_url($url);
+        $esquema = strtolower((string) (is_array($partes) ? ($partes['scheme'] ?? '') : ''));
+
+        if (! in_array($esquema, ['http', 'https'], true) || ! is_array($partes) || ! isset($partes['host'])) {
+            return null;
+        }
+
+        return $url;
     }
 
     /**
@@ -137,6 +233,7 @@ class ContenidoMicrositio
             'fuente' => (string) ($atributos['fuente'] ?? ''),
             'corte' => $this->fecha((string) ($atributos['fecha_corte'] ?? '')),
             'es_ejemplo' => (bool) ($atributos['es_ejemplo'] ?? false),
+            'activo' => ($atributos['activo'] ?? true) !== false,
             'clicable' => $esContador,
         ];
     }
@@ -229,6 +326,8 @@ class ContenidoMicrositio
             'fecha' => (string) ($atributos['fecha'] ?? ''),
             'resumen' => (string) $atributos['resumen'],
             'es_ejemplo' => (bool) $atributos['es_ejemplo'],
+            'grupo' => (string) ($atributos['grupo'] ?? ''),
+            'enlace' => $this->urlPublica($atributos['enlace'] ?? null),
             'formato' => $formato ?: 'DOC',
             'peso' => $bytes === null ? null : ($bytes >= 1048576
                 ? number_format($bytes / 1048576, 1, ',', '.').' MB'
