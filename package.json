@@ -26,5 +26,8 @@
         "leaflet-draw": "^1.0.4",
         "pdfjs-dist": "^6.5.438",
         "shpjs": "^6.2.0"
+    },
+    "overrides": {
+        "rolldown": "1.2.19"
     }
 }
