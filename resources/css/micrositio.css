@@ -175,6 +175,7 @@ h2 { color: var(--dark); margin: 0 0 6px; }
 
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
 
+.card.ind { border: 0; border-radius: 4px; box-shadow: none; }
 .ind h3 { font-size: 1rem; margin: 8px 0; }
 
 .ind p { font-size: .85rem; color: var(--muted); }

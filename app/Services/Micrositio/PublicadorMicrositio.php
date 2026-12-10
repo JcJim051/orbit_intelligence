@@ -119,6 +119,15 @@ class PublicadorMicrositio
         }, $registros));
     }
 
+    /** @return list<array{id: int, atributos: array<string, mixed>}> */
+    public function politicasPublicas(): array
+    {
+        return array_values(array_filter(
+            $this->registrosPublicados('politicas'),
+            fn (array $registro): bool => ! (bool) ($registro['atributos']['es_ejemplo'] ?? false),
+        ));
+    }
+
     /**
      * @return list<array{id: int, atributos: array<string, mixed>}>
      */
@@ -218,7 +227,7 @@ class PublicadorMicrositio
             'hero' => ['eyebrow', 'titulo', 'subtitulo', 'fuentes_linea', 'pildoras', 'banner_path', 'usar_imagen_fondo'],
             'cifras' => ['valor', 'origen', 'criterio', 'etiqueta', 'descripcion', 'fuente', 'fecha_corte', 'es_ejemplo', 'orden', 'activo'],
             'temas' => ['slug', 'nombre', 'orden'],
-            'politicas' => ['slug', 'nombre', 'descripcion', 'objetivo', 'ordenanza', 'vigencia', 'responsable', 'orden', 'es_ejemplo', 'documentos', 'nombres_documentos'],
+            'politicas' => ['slug', 'nombre', 'descripcion', 'objetivo', 'ordenanza', 'vigencia', 'responsable', 'orden', 'es_ejemplo', 'documentos', 'nombres_documentos', 'estado_ciclo'],
             'indicadores' => ['codigo', 'nombre', 'tema_slug', 'tema_nombre', 'dashboard_uuid', 'descripcion', 'es_publico', 'es_ejemplo', 'conjunto_datos', 'tabular_data_source_id', 'tabular_data_source_version', 'orden'],
             'publicaciones' => ['tipo', 'titulo', 'fecha', 'resumen', 'archivo_path', 'nombre_archivo', 'es_ejemplo', 'orden', 'grupo', 'enlace'],
             'menu' => ['texto', 'url', 'orden', 'activo'],

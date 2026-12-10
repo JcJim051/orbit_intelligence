@@ -201,7 +201,7 @@ function montarContadores() {
                                 return;
                             }
                             const items = grupo.items.map(item => `<tr><td>${item.url ? `<a href="${escapar(item.url)}">${escapar(item.etiqueta)}</a>` : escapar(item.etiqueta)}${item.vigencia ? ` <span class="note">${escapar(item.vigencia)}</span>` : ''}</td></tr>`).join('');
-                            abrirModal(`<h3 id="modal-titulo">${escapar(grupo.grupo)} — ${grupo.total}</h3><p><button type="button" class="linkcount" data-volver>Volver al desglose</button></p><table><thead><tr><th>Registro</th></tr></thead><tbody>${items}</tbody></table>`, detalle => {
+                            abrirModal(`<h3 id="modal-titulo">${escapar(grupo.grupo)}: ${grupo.total}</h3><p><button type="button" class="linkcount" data-volver>Volver al desglose</button></p><table><thead><tr><th>Registro</th></tr></thead><tbody>${items}</tbody></table>`, detalle => {
                                 detalle.querySelector('[data-volver]')?.addEventListener('click', pintarGrupos);
                             });
                         });
@@ -233,7 +233,7 @@ function montarInventario() {
             const filas = registros.map(registro => {
                 const codigo = String(registro.codigo || '').trim();
                 const nombre = String(registro.nombre || '').trim();
-                const titulo = codigo ? `${codigo} — ${nombre}` : nombre;
+                const titulo = codigo ? `${codigo}: ${nombre}` : nombre;
                 const meta = [registro.area, registro.tema, registro.entidad].map(valor => String(valor || '').trim()).filter(Boolean).join(' · ');
                 return `<li data-registro="${escapar(`${titulo} ${meta}`)}"><strong>${escapar(titulo)}</strong>${meta ? `<small>${escapar(meta)}</small>` : ''}</li>`;
             }).join('');
