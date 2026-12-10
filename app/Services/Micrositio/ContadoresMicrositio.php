@@ -131,10 +131,7 @@ class ContadoresMicrositio
      */
     private function politicas(): array
     {
-        return array_values(array_filter(
-            $this->publicador->registrosPublicados('politicas'),
-            fn (array $registro): bool => ! (bool) ($registro['atributos']['es_ejemplo'] ?? false),
-        ));
+        return $this->publicador->politicasPublicas();
     }
 
     /**

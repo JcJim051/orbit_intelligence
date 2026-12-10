@@ -3,12 +3,16 @@
 namespace App\Services\Micrositio;
 
 use App\Models\Dashboard;
+use App\Models\MicrositioPolitica;
 use App\Models\MicrositioTema;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Reader\XLSX\Reader;
 use OpenSpout\Writer\XLSX\Writer;
+use Throwable;
 
 class HojaMicrositio
 {
@@ -19,7 +23,14 @@ class HojaMicrositio
         $definicion = $this->definicion($seccion);
         $filas = [];
 
-        foreach ($this->publicador->registrosBorrador($seccion) as $registro) {
+        $registros = $seccion === 'politicas'
+            ? MicrositioPolitica::query()->orderBy('orden')->orderBy('id')->get()->map(fn (MicrositioPolitica $politica): array => [
+                'id' => $politica->id,
+                'atributos' => array_merge($politica->only($politica->getFillable()), $politica->inventario_documentos ?? []),
+            ])->all()
+            : $this->publicador->registrosBorrador($seccion);
+
+        foreach ($registros as $registro) {
             $linea = [(string) $registro['id']];
 
             foreach (array_keys($definicion['columnas']) as $columna) {
@@ -49,7 +60,15 @@ class HojaMicrositio
     {
         $definicion = $this->definicion($seccion);
         $reader = new Reader;
-        $reader->open($ruta);
+        try {
+            $reader->open($ruta);
+        } catch (Throwable $exception) {
+            if ($seccion === 'politicas') {
+                throw ValidationException::withMessages(['archivo' => 'No se pudo leer el archivo. Use la plantilla Excel (.xlsx) de políticas públicas.']);
+            }
+            throw $exception;
+        }
+        $identificadores = [];
         $encabezados = null;
         $filas = [];
         $errores = [];
@@ -62,6 +81,9 @@ class HojaMicrositio
 
                     if ($encabezados === null) {
                         $encabezados = $valores;
+                        if ($seccion === 'politicas' && array_diff(['nombre'], array_map($this->normalizar(...), $encabezados)) !== []) {
+                            throw ValidationException::withMessages(['archivo' => 'La hoja debe incluir la columna nombre. Use la plantilla de políticas públicas.']);
+                        }
 
                         continue;
                     }
@@ -82,8 +104,18 @@ class HojaMicrositio
                         continue;
                     }
 
+                    if ($seccion === 'politicas' && count($filas) + count($errores) >= 1000) {
+                        throw ValidationException::withMessages(['archivo' => 'El archivo admite hasta 1000 políticas por importación.']);
+                    }
                     try {
-                        $filas[] = $definicion['interpretar']($registro);
+                        $fila = $definicion['interpretar']($registro);
+                        if ($seccion === 'politicas') {
+                            if (isset($identificadores[$fila['slug']])) {
+                                throw ValidationException::withMessages(['slug' => 'El identificador '.$fila['slug'].' está repetido en el archivo.']);
+                            }
+                            $identificadores[$fila['slug']] = true;
+                        }
+                        $filas[] = $fila;
                     } catch (ValidationException $exception) {
                         $errores[] = 'Fila '.$numero.': '.collect($exception->errors())->flatten()->first();
                     }
@@ -91,6 +123,13 @@ class HojaMicrositio
 
                 break;
             }
+        } catch (ValidationException $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            if ($seccion === 'politicas') {
+                throw ValidationException::withMessages(['archivo' => 'No se pudo leer el archivo. Use la plantilla Excel (.xlsx) de políticas públicas.']);
+            }
+            throw $exception;
         } finally {
             $reader->close();
         }
@@ -108,6 +147,16 @@ class HojaMicrositio
 
                 return $fila;
             }, $filas);
+        }
+
+        if ($seccion === 'politicas') {
+            DB::transaction(function () use ($filas, $modelo): void {
+                foreach ($filas as $fila) {
+                    $modelo::query()->updateOrCreate(['slug' => $fila['slug']], $fila);
+                }
+            });
+
+            return count($filas);
         }
 
         DB::transaction(function () use ($filas, $modelo): void {
@@ -162,6 +211,34 @@ class HojaMicrositio
         ];
 
         return match ($seccion) {
+            'politicas' => [
+                'columnas' => [
+                    'slug' => 'slug', 'nombre' => 'nombre', 'descripcion' => 'descripcion',
+                    'objetivo' => 'objetivo', 'ordenanza' => 'ordenanza', 'vigencia' => 'vigencia',
+                    'responsable' => 'responsable', 'orden' => 'orden', 'es_ejemplo' => 'es_ejemplo',
+                    'estado_ciclo' => 'estado_ciclo', 'enlace_responsable' => 'enlace_responsable',
+                    ...array_combine(MicrositioPolitica::INVENTARIO, MicrositioPolitica::INVENTARIO),
+                ],
+                'ejemplo' => ['politica-ejemplo', 'EJEMPLO', 'Descripción de la política', 'Objetivo de la política', 'Ordenanza 000 de 2026', '2026 - 2036', 'Dependencia líder', 0, 0, 'adoptada', '', '', '', '', '', '', ''],
+                'instrucciones' => [
+                    'Complete una fila por política. La hoja Datos contiene los registros; no cambie los encabezados.',
+                    'La fila con nombre EJEMPLO se ignora. Reemplácela o agregue sus políticas debajo.',
+                    'Nombre es obligatorio; descripción puede quedar pendiente. Si deja slug vacío, se genera a partir del nombre.',
+                    'Slug es el identificador único: letras minúsculas, números y guiones. No lo cambie al actualizar una política.',
+                    'Un slug existente actualiza la política; uno nuevo la crea. No se eliminan las políticas ausentes del archivo.',
+                    'Para actualizar políticas existentes, use Exportar y conserve sus slugs. El id es informativo y no se importa.',
+                    'Los documentos existentes se conservan. Adjunte los PDF y otros archivos desde Editar en el panel.',
+                    'Los campos opcionales vacíos se limpian. Las columnas opcionales ausentes conservan el dato existente.',
+                    'estado_ciclo: adoptada, expirada o en_formulacion. responsable es la dependencia líder; enlace_responsable es la persona del checklist (solo uso administrativo).',
+                    'Inventario documental: X o 1 indica disponibilidad en el checklist; 0 indica ausencia confirmada; vacío significa sin información. No adjunta archivos.',
+                    'Vigencia puede escribirse como 2026 - 2036. Orden debe ser un entero mayor o igual a cero.',
+                    'es_ejemplo: 0 para una política real; 1 para una prueba visible solo en vista previa.',
+                    'Se admiten hasta 1000 políticas por archivo. Si hay errores, no se aplica ninguna fila.',
+                    'La importación guarda borradores. Revise Vista previa y pulse Publicar para mostrarlos en el micrositio.',
+                ],
+                'marca_ejemplo' => 'nombre',
+                'interpretar' => $this->interpretarPolitica(...),
+            ],
             'cifras' => [
                 'columnas' => [
                     'valor' => 'valor',
@@ -290,6 +367,69 @@ class HojaMicrositio
             ],
             default => throw ValidationException::withMessages(['seccion' => 'Esta sección no tiene plantilla de Excel.']),
         };
+    }
+
+    /** @param array<string, string> $fila */
+    private function interpretarPolitica(array $fila): array
+    {
+        $datos = array_intersect_key($fila, array_flip(['slug', 'nombre', 'descripcion', 'objetivo', 'ordenanza', 'vigencia', 'responsable', 'orden', 'es_ejemplo', 'estado_ciclo', 'enlace_responsable']));
+        $datos['slug'] = filled($datos['slug'] ?? null) ? $datos['slug'] : Str::slug($datos['nombre'] ?? '');
+        if (array_key_exists('es_ejemplo', $datos)) {
+            $datos['es_ejemplo'] = match (mb_strtolower($datos['es_ejemplo'])) {
+                '', '0', 'no', 'false' => false,
+                '1', 'si', 'sí', 'true' => true,
+                default => $datos['es_ejemplo'],
+            };
+        }
+        if (array_key_exists('orden', $datos) && $datos['orden'] === '') {
+            $datos['orden'] = 0;
+        }
+        foreach (['objetivo', 'ordenanza', 'vigencia', 'responsable', 'enlace_responsable'] as $campo) {
+            if (array_key_exists($campo, $datos) && $datos[$campo] === '') {
+                $datos[$campo] = null;
+            }
+        }
+
+        $inventario = [];
+        foreach (MicrositioPolitica::INVENTARIO as $campo) {
+            if (array_key_exists($campo, $fila)) {
+                $inventario[$campo] = match (mb_strtolower($fila[$campo])) {
+                    '' => null,
+                    'x', '1', 'si', 'sí', 'true' => true,
+                    '0', 'no', 'false' => false,
+                    default => throw ValidationException::withMessages([$campo => 'Use X, 1, 0 o vacío en '.$campo.'.']),
+                };
+            }
+        }
+
+        $validados = Validator::make($datos, [
+            'slug' => ['required', 'string', 'max:200', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/'],
+            'nombre' => ['required', 'string', 'max:200'],
+            'descripcion' => ['sometimes', 'string', 'max:5000'],
+            'estado_ciclo' => ['sometimes', 'required', 'in:'.implode(',', array_keys(MicrositioPolitica::ESTADOS_CICLO))],
+            'enlace_responsable' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'objetivo' => ['sometimes', 'nullable', 'string', 'max:10000'],
+            'ordenanza' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'vigencia' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'responsable' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'orden' => ['sometimes', 'integer', 'min:0'],
+            'es_ejemplo' => ['sometimes', 'boolean'],
+        ], [
+            'slug.regex' => 'El identificador debe usar letras minúsculas, números y guiones.',
+            'slug.required' => 'Escriba un identificador o un nombre válido.',
+            'nombre.required' => 'El nombre es obligatorio.',
+            'descripcion.required' => 'La descripción es obligatoria.',
+            'es_ejemplo.boolean' => 'es_ejemplo debe ser 0 o 1.',
+            'orden.integer' => 'El orden debe ser un número entero.',
+            'orden.min' => 'El orden no puede ser negativo.',
+        ])->validate();
+
+        if ($inventario !== []) {
+            $existente = MicrositioPolitica::query()->where('slug', $validados['slug'])->value('inventario_documentos');
+            $validados['inventario_documentos'] = array_replace(is_array($existente) ? $existente : (json_decode($existente ?? 'null', true) ?? []), $inventario);
+        }
+
+        return $validados;
     }
 
     /**

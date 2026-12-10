@@ -38,7 +38,7 @@ test('el administrador crea un borrador y lo publica desde el panel', function (
 });
 
 test('editar conserva lo publicado y los visitantes no pueden ver el borrador', function () {
-    $politica = MicrositioPolitica::factory()->create(['objetivo' => 'Objetivo publicado']);
+    $politica = MicrositioPolitica::factory()->state(['es_ejemplo' => false])->create(['objetivo' => 'Objetivo publicado']);
     $publicador = app(PublicadorMicrositio::class);
     $publicador->publicar('politicas');
     $politica->update(['objetivo' => 'Objetivo aún privado']);
@@ -55,7 +55,7 @@ test('editar conserva lo publicado y los visitantes no pueden ver el borrador', 
 test('el formulario rechaza identificadores duplicados o inválidos', function () {
     $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
     Filament::setCurrentPanel(Filament::getPanel('management'));
-    MicrositioPolitica::factory()->create(['slug' => 'existente']);
+    MicrositioPolitica::factory()->state(['es_ejemplo' => false])->create(['slug' => 'existente']);
     foreach (['existente', '../invalido'] as $slug) {
         Livewire::test(ListMicrositioPoliticas::class)->callAction('create', data: [
             'nombre' => 'Otra política', 'slug' => $slug,
@@ -69,7 +69,7 @@ test('los documentos respetan el borrador y la versión publicada', function () 
     Storage::fake('local');
     $path = 'micrositio/politicas/ordenanza.pdf';
     Storage::disk('local')->put($path, 'documento');
-    $politica = MicrositioPolitica::factory()->create([
+    $politica = MicrositioPolitica::factory()->state(['es_ejemplo' => false])->create([
         'documentos' => [$path], 'nombres_documentos' => [$path => 'Ordenanza.pdf'],
     ]);
     $url = route('micrositio.politicas.documento', ['slug' => $politica->slug, 'indice' => 0]);
@@ -90,7 +90,7 @@ test('la vista previa sirve solo PDFs publicados y conserva la descarga', functi
     Storage::fake('local');
     $path = 'micrositio/politicas/documento.pdf';
     Storage::disk('local')->put($path, "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF");
-    $politica = MicrositioPolitica::factory()->create(['documentos' => [$path], 'nombres_documentos' => [$path => 'Documento.pdf']]);
+    $politica = MicrositioPolitica::factory()->state(['es_ejemplo' => false])->create(['documentos' => [$path], 'nombres_documentos' => [$path => 'Documento.pdf']]);
     $url = route('micrositio.politicas.documento', ['slug' => $politica->slug, 'indice' => 0]);
     $this->get($url.'?inline=1')->assertNotFound();
     app(PublicadorMicrositio::class)->publicar('politicas');
@@ -102,17 +102,18 @@ test('la vista previa sirve solo PDFs publicados y conserva la descarga', functi
     $this->get($url.'?inline=1')->assertStatus(415);
 });
 
-test('la ficha inicial presenta el diseño de referencia sin crear políticas en la base de datos', function () {
+test('el listado vacío no agrega políticas de demostración', function () {
     $this->get(route('micrositio.politicas'))
-        ->assertSee('Política Pública de Empleo, Emprendimiento y Trabajo Decente')
-        ->assertSee('Ordenanza y actos administrativos')
-        ->assertSee('Ver seguimiento');
+        ->assertSee('Aún no hay políticas publicadas.')
+        ->assertSee('0 políticas disponibles')
+        ->assertDontSee('Política Pública de Empleo, Emprendimiento y Trabajo Decente')
+        ->assertDontSee('vista-diseno-empleo');
     $this->assertDatabaseCount('micrositio_politicas', 0);
 });
 
 test('la vigencia futura y finalizada no excede los límites del progreso', function () {
-    $futura = MicrositioPolitica::factory()->create(['vigencia' => '2090 – 2095']);
-    $finalizada = MicrositioPolitica::factory()->create(['vigencia' => '2000 – 2005']);
+    $futura = MicrositioPolitica::factory()->state(['es_ejemplo' => false])->create(['vigencia' => '2090 – 2095']);
+    $finalizada = MicrositioPolitica::factory()->state(['es_ejemplo' => false])->create(['vigencia' => '2000 – 2005']);
     app(PublicadorMicrositio::class)->publicar('politicas');
 
     $this->get(route('micrositio.politicas', ['politica' => $futura->slug]))

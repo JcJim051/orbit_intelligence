@@ -70,9 +70,9 @@
                                     @foreach ($publicaciones as $publicacion)
                                         @php($indicador = $publicacion->publicable)
                                         <article class="card ind">
-                                            @if($publicacion->imageUrl())<img src="{{ $publicacion->imageUrl() }}" alt="Imagen alusiva de {{ $publicacion->etiqueta ?: $indicador->etiqueta() }}" loading="lazy" style="width:100%;height:180px;object-fit:cover;border-radius:12px;margin-bottom:18px">@endif
+                                            @if($publicacion->imageUrl())<img src="{{ $publicacion->imageUrl() }}" alt="Imagen alusiva de {{ str_replace([' — ', ' – '], ': ', $publicacion->etiqueta ?: $indicador->etiqueta()) }}" loading="lazy" style="width:100%;height:180px;object-fit:cover;border-radius:12px;margin-bottom:18px">@endif
                                             <span class="badge-real">Destacado</span>
-                                            <h3>{{ $publicacion->etiqueta ?: $indicador->etiqueta() }}</h3>
+                                            <h3>{{ str_replace([' — ', ' – '], ': ', $publicacion->etiqueta ?: $indicador->etiqueta()) }}</h3>
                                             <p>{{ $publicacion->descripcion_publica ?: ($indicador->descripcion ?? $indicador->definicion ?? 'Consulte la ficha institucional del indicador.') }}</p>
                                             <a class="btn out" href="{{ route('micrositio.siid.show', $publicacion) }}">Consultar indicador</a>
                                         </article>
