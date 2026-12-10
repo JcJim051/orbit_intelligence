@@ -32,6 +32,7 @@ use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Writer\XLSX\Writer;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -297,6 +298,147 @@ class ReporteSectorialTest extends TestCase
         $this->assertSame('747927000.00', $linea->compromisos);
         $this->assertSame('714371000.00', $linea->obligaciones);
         $this->assertSame('714371000.00', $linea->pagos);
+    }
+
+    public function test_casa_de_la_cultura_importa_encabezados_en_dos_filas(): void
+    {
+        $seguimiento = Seguimiento::factory()->create(['vigencia' => 2026, 'mes' => 11, 'created_by' => $this->admin->id]);
+        $casaCultura = Dependencia::factory()->create(['codigo' => 'CASA CULTURA', 'nombre' => 'CASA DE LA CULTURA JORGE ELIECER GAITAN']);
+        $estampillaCultura = FuenteFinanciacion::factory()->create(['codigo' => '12', 'nombre' => 'Estampilla Procultura']);
+        $archivo = $this->xlsxMetas([
+            ['CASA DE LA CULTURA JORGE ELIECER GAITAN'],
+            ['EJECUCION DE GASTOS NOVIEMBRE 2026'],
+            [],
+            [],
+            [],
+            ['IDENTIFICACION', null, 'APROPIACION', null, 'MODIFICACIONES (2)', null, null, null, 'APROPIACION', 'CDP', 'COMPROMISOS', 'OBLIGACIONES', 'PAGOS'],
+            ['PRESUPUESTAL', 'DESCRIPCION', 'INICIAL', 'TRASLADOS', null, null, 'REDUCCIONES', 'ADICIONES', 'DEFINITIVA', 'EXPEDIDOS'],
+            [null, null, null, null, null, null, null, null, null, null, null, null, null],
+            ['2.3.33.3301.1603.1', 'BPIN 2024005500218. FORTALECIMIENTO DE LA PROMOCION CULTURAL', 487000000, 0, 0, 0, 0, 10000000, 497000000, 482235400, 482235400, 437040766, 437040766],
+            ['2.3.33.3301.1603.1.2.3.2.02.02.009.03-12', 'Servicios culturales', 487000000, 0, 0, 0, 0, 10000000, 497000000, 482235400, 482235400, 437040766, 437040766],
+        ], 'casa_cultura_noviembre_2026.xlsx');
+
+        $this->actingAs($this->admin)
+            ->post(route('intelligence.reporte-mensual.pasivas.store', $seguimiento), [
+                'entidad_origen' => 'casa-cultura',
+                'archivo' => $archivo,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertTecho($seguimiento, '2024005500218', $estampillaCultura, $casaCultura, 497000000);
+        $linea = PasivaLinea::query()->withoutGlobalScopes()->sole();
+        $this->assertSame('482235400.00', $linea->compromisos);
+        $this->assertSame('437040766.00', $linea->obligaciones);
+    }
+
+    public function test_casa_de_la_cultura_conserva_proyectos_sin_fuente_como_pendientes(): void
+    {
+        $seguimiento = Seguimiento::factory()->create(['vigencia' => 2026, 'mes' => 11, 'created_by' => $this->admin->id]);
+        $casaCultura = Dependencia::factory()->create(['codigo' => 'CASA CULTURA', 'nombre' => 'CASA DE LA CULTURA JORGE ELIECER GAITAN']);
+        $archivo = $this->xlsxMetas([
+            ['CASA DE LA CULTURA JORGE ELIECER GAITAN'],
+            [],
+            ['IDENTIFICACION', null, 'APROPIACION', null, null, null, null, null, 'APROPIACION', 'CDP', 'COMPROMISOS', 'OBLIGACIONES'],
+            ['PRESUPUESTAL', 'DESCRIPCION', 'INICIAL', 'TRASLADOS', null, null, 'REDUCCIONES', 'ADICIONES', 'DEFINITIVA', 'EXPEDIDOS'],
+            ['2.3.33.3301.1603.1', 'BPIN 2024005500218. FORTALECIMIENTO DE LA PROMOCION CULTURAL', 487000000, 0, 0, 0, 0, 10000000, 497000000, 482235400, 482235400, 437040766],
+        ], 'casa_cultura_sin_fuente.xlsx');
+
+        $this->actingAs($this->admin)
+            ->post(route('intelligence.reporte-mensual.pasivas.store', $seguimiento), [
+                'entidad_origen' => 'casa-cultura',
+                'archivo' => $archivo,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $carga = PasivaCarga::query()->sole();
+        $this->assertSame(1, $carga->lineas_inversion);
+        $this->assertSame(1, $carga->lineas_pendientes);
+        $this->assertSame(0, Techo::query()->count());
+
+        $linea = PasivaLinea::query()->withoutGlobalScopes()->sole();
+        $this->assertSame($casaCultura->id, $linea->dependencia_id);
+        $this->assertSame('2024005500218', $linea->bpin);
+        $this->assertNull($linea->codigo_fuente);
+        $this->assertSame(['sin_fuente'], $linea->motivos_revision);
+        $this->assertSame('497000000.00', $linea->apropiacion_definitiva);
+
+        $proyecto = Proyecto::query()->withoutGlobalScopes()->where('bpin', '2024005500218')->sole();
+        $this->assertSame($casaCultura->id, $proyecto->dependencias()->sole()->id);
+        $this->assertTrue((bool) $proyecto->dependencias()->sole()->pivot->es_responsable_principal);
+    }
+
+    public function test_instituto_de_cultura_importa_encabezados_en_dos_filas(): void
+    {
+        $seguimiento = Seguimiento::factory()->create(['vigencia' => 2026, 'mes' => 11, 'created_by' => $this->admin->id]);
+        $institutoCultura = Dependencia::factory()->create(['codigo' => 'INST. CULTURA', 'nombre' => 'INSTITUTO DE CULTURA DEL META']);
+        $estampillaCultura = FuenteFinanciacion::factory()->create(['codigo' => '12', 'nombre' => 'Estampilla Procultura']);
+        $archivo = $this->xlsxMetas([
+            ['INSTITUTO DE CULTURA DEL META'],
+            ['EJECUCION NOVIEMBRE 2026'],
+            [],
+            [],
+            [],
+            ['IDENTIFICACION', null, 'APROPIACION', 'MODIFICACIONES', null, null, null, 'APROPIACION', 'CDP', 'COMPROMISOS', 'OBLIGACIONES', 'PAGOS'],
+            ['PRESUPUESTAL', 'DESCRIPCION', 'INICIAL', 'TRASLADOS', null, 'ADICIONES', 'REDUCCIONES', 'DEFINITIVA', 'EXPEDIDOS'],
+            [null, null, null, null, null, null, null, null, null, null, null, null],
+            ['2.3.33.3301.1603.001', 'BPIN 2024005500082. APORTES PARA BENEFICIOS ECONOMICOS PERIODICOS', 2389519029.27, 0, 0, 68636725.48, 0, 2458155754.75, 0, 0, 0, 0],
+            ['2.3.33.3301.1603.001.2.3.3.07.01.002.011.01-12', 'Prestaciones de asistencia social', 2389519029.27, 0, 0, 68636725.48, 0, 2458155754.75, 0, 0, 0, 0],
+        ], 'instituto_cultura_noviembre_2026.xlsx');
+
+        $this->actingAs($this->admin)
+            ->post(route('intelligence.reporte-mensual.pasivas.store', $seguimiento), [
+                'entidad_origen' => 'instituto-cultura',
+                'archivo' => $archivo,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertTecho($seguimiento, '2024005500082', $estampillaCultura, $institutoCultura, 2458155754.75);
+    }
+
+    public function test_transito_importa_apropiacion_vigente_y_fuente_embebida_en_el_rubro(): void
+    {
+        $seguimiento = Seguimiento::factory()->create(['vigencia' => 2026, 'mes' => 11, 'created_by' => $this->admin->id]);
+        $transito = Dependencia::query()->where('codigo', 'TRANSITO')->first()
+            ?? Dependencia::factory()->create(['codigo' => 'TRANSITO', 'nombre' => 'INSTITUTO DEPARTAMENTAL DE TRANSITO Y TRANSPORTE']);
+        $archivo = $this->xlsxMetas([
+            ['INSTITUTO DEPARTAMENTAL DE TRANSITO Y TRANSPORTE'],
+            ['EJECUCION DE GASTOS DE INVERSION NOVIEMBRE 2026'],
+            [],
+            [],
+            ['RUBRO', 'DESCRIPCION', 'APROPIACION INICIAL', 'MODIFICACIONES', 'APROPIACION VIGENTE', 'DISPONIBILIDADES', 'COMPROMISOS', 'DISPONIBILIDADES ABIERTAS', 'OBLIGACIONES', 'PAGOS ANTERIORES', 'PAGOS DEL MES', 'PAGOS ACUMULADOS'],
+            ['2.3.24.09.01', 'BPIN 2025000029225 IMPLEMENTACION DE UNA CAMPANA DE SEGURIDAD VIAL', 980000000, 0, 980000000, 979995983, 979995983, 0, 979995983, 559995983, 420000000, 979995983],
+            ['2.3.24.09.01.2.3.2.02.02.005                          1.2.3.2.25                                                      20', 'Construccion y servicios de la construccion', 380000000, 0, 380000000, 379995983, 379995983, 0, 379995983, 379995983, 0, 379995983],
+        ], 'transito_noviembre_2026.xlsx');
+
+        $this->actingAs($this->admin)
+            ->post(route('intelligence.reporte-mensual.pasivas.store', $seguimiento), [
+                'entidad_origen' => 'transito-transporte',
+                'archivo' => $archivo,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertTecho($seguimiento, '2025000029225', $this->propios, $transito, 380000000);
+        $linea = PasivaLinea::query()->withoutGlobalScopes()->sole();
+        $this->assertSame('20', $linea->codigo_fuente);
+        $this->assertSame('379995983.00', $linea->compromisos);
+        $this->assertSame('379995983.00', $linea->obligaciones);
+    }
+
+    public function test_seguimiento_transaccional_de_rubros_no_se_acepta_como_pasiva(): void
+    {
+        $archivo = $this->xlsxMetas([
+            ['SEGUIMIENTO A RUBROS PRESUPUESTALES'],
+            ['ANO', 'VIGENCIA', 'RUBRO', 'DESCRIPCION', 'RECURSO', 'NUMDISP', 'FECHADISP', 'VALORDISP', 'NUMREG', 'VALORREG', 'NUMOBLIG', 'VALOROBLIG'],
+            [2026, 2025, '7.2.3.33.3301.1603.005', 'META CULTURAL', 'REGALIAS', 331, '2026-05-21', 470396510, 461, 469665960, 1667, 160000000],
+        ], 'seguimiento_rubros.xlsx');
+
+        $this->expectException(ValidationException::class);
+
+        (new LectorPasiva)->leer($archivo->getRealPath(), 'xlsx');
     }
 
     public function test_recargar_la_pasiva_recalcula_los_techos_y_deja_historial(): void
@@ -865,6 +1007,10 @@ class ReporteSectorialTest extends TestCase
         $seguimiento = $this->seguimientoConPasiva();
         $techoPropio = Techo::query()->where('dependencia_id', $this->planeacion->id)->firstOrFail();
         $techoAjeno = Techo::query()->where('dependencia_id', $this->agricultura->id)->firstOrFail();
+        $techoPropio->loadSum('lineas as techo_comprometido_pasiva', 'compromisos');
+        $techoPropio->loadSum('lineas as techo_obligado_pasiva', 'obligaciones');
+        $comprometidoAnterior = $techoPropio->valorReferencia('comprometido');
+        $obligadoAnterior = $techoPropio->valorReferencia('obligado');
 
         $this->actingAs($this->sectorPlaneacion);
         $this->post(route('intelligence.reporte-mensual.store'), ['vigencia' => 2026, 'mes' => 9])->assertForbidden();
@@ -889,6 +1035,27 @@ class ReporteSectorialTest extends TestCase
         $this->assertSame(OrigenCambioTecho::AjusteManual, $ultimo->origen);
         $this->assertSame($this->gerencia->id, $ultimo->user_id);
         $this->assertNotNull($ultimo->soporte_sha256);
+        $this->assertSame(number_format($comprometidoAnterior, 2, '.', ''), $ultimo->comprometido_anterior);
+        $this->assertSame('274450000.00', $ultimo->comprometido_nuevo);
+        $this->assertSame(number_format($obligadoAnterior, 2, '.', ''), $ultimo->obligado_anterior);
+        $this->assertSame('165240000.00', $ultimo->obligado_nuevo);
+
+        $this->getJson(route('intelligence.reporte-mensual.proyectos.detalle', [
+            $seguimiento,
+            $techoPropio->proyecto_id,
+            'dependencia' => $this->planeacion->id,
+            'relacion' => 'historial_techos',
+            'techo' => $techoPropio->id,
+        ]))
+            ->assertOk()
+            ->assertJsonFragment([
+                'label' => 'Comprometido',
+                'valor' => '$'.number_format($comprometidoAnterior, 0, ',', '.').' → $274.450.000',
+            ])
+            ->assertJsonFragment([
+                'label' => 'Obligado',
+                'valor' => '$'.number_format($obligadoAnterior, 0, ',', '.').' → $165.240.000',
+            ]);
     }
 
     public function test_la_ejecucion_que_supera_el_techo_de_la_pasiva_se_rechaza(): void

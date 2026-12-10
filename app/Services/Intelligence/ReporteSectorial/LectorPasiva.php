@@ -56,10 +56,7 @@ class LectorPasiva
             }
 
             $fuenteSeparada = trim((string) ($registro['fuente_separada'] ?? ''));
-
-            if (! str_contains($identificacion, ' - ')) {
-                $registro['identificacion'] = '00 - '.$identificacion.($fuenteSeparada !== '' ? ' - '.$fuenteSeparada : '');
-            }
+            $registro['identificacion'] = $this->identificacionNormalizada($identificacion, $fuenteSeparada);
 
             unset($registro['fuente_separada']);
             $filas[] = ['fila' => $numero, 'valores' => $registro];
@@ -109,25 +106,19 @@ class LectorPasiva
     private function mapaEncabezados(array $valores, ?array $filaAnterior = null): ?array
     {
         $normalizados = array_map(fn (mixed $valor): string => $this->normalizar((string) $valor), $valores);
-
-        if ($filaAnterior !== null) {
-            $normalizadosAnteriores = array_map(fn (mixed $valor): string => $this->normalizar((string) $valor), $filaAnterior);
-            $columnas = max(count($normalizados), count($normalizadosAnteriores));
-
-            for ($indice = 0; $indice < $columnas; $indice++) {
-                $normalizados[$indice] = $normalizados[$indice] ?? '';
-
-                if ($normalizados[$indice] === '') {
-                    $normalizados[$indice] = $normalizadosAnteriores[$indice] ?? '';
-                }
-            }
-        }
+        $normalizadosAnteriores = array_map(fn (mixed $valor): string => $this->normalizar((string) $valor), $filaAnterior ?? []);
+        $columnas = max(count($normalizados), count($normalizadosAnteriores));
 
         $mapa = [];
 
         foreach (config('reporte_sectorial.pasiva.columnas') as $campo => $alias) {
             foreach ((array) $alias as $nombre) {
-                $indice = array_search($this->normalizar($nombre), $normalizados, true);
+                $indice = $this->indiceEncabezado(
+                    $this->normalizar($nombre),
+                    $normalizados,
+                    $normalizadosAnteriores,
+                    $columnas,
+                );
 
                 if ($indice !== false) {
                     $mapa[$campo] = $indice;
@@ -144,6 +135,43 @@ class LectorPasiva
         }
 
         return $mapa;
+    }
+
+    /**
+     * @param  list<string>  $actuales
+     * @param  list<string>  $anteriores
+     */
+    private function indiceEncabezado(string $buscado, array $actuales, array $anteriores, int $columnas): int|false
+    {
+        for ($indice = 0; $indice < $columnas; $indice++) {
+            $actual = $actuales[$indice] ?? '';
+            $anterior = $anteriores[$indice] ?? '';
+            $combinado = trim($anterior.' '.$actual);
+
+            if (in_array($buscado, array_filter([$actual, $anterior, $combinado]), true)) {
+                return $indice;
+            }
+        }
+
+        return false;
+    }
+
+    private function identificacionNormalizada(string $identificacion, string $fuenteSeparada): string
+    {
+        if (str_contains($identificacion, ' - ')) {
+            return $identificacion;
+        }
+
+        if ($fuenteSeparada === '' && preg_match(
+            '/^(?<rubro>[\d.]+)\s{2,}.*\s{2,}(?<fuente>[0-9A-Za-z]{1,6})\s*$/u',
+            $identificacion,
+            $partes,
+        ) === 1) {
+            $identificacion = $partes['rubro'];
+            $fuenteSeparada = $partes['fuente'];
+        }
+
+        return '00 - '.$identificacion.($fuenteSeparada !== '' ? ' - '.$fuenteSeparada : '');
     }
 
     private function normalizar(string $texto): string

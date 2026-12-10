@@ -162,8 +162,15 @@ class CalculadoraTechos
         $sha256 = hash_file('sha256', (string) $soporte->getRealPath());
         $path = $soporte->store('reporte-sectorial/soportes-techo/'.$techo->seguimiento_id, $disk);
 
+        $techo->loadSum('lineas as techo_comprometido_pasiva', 'compromisos');
+        $techo->loadSum('lineas as techo_obligado_pasiva', 'obligaciones');
+
         return DB::transaction(function () use ($techo, $valor, $comprometido, $obligado, $motivo, $usuario, $disk, $sha256, $path, $soporte): Techo {
-            $anterior = (string) $techo->valor;
+            $anteriores = [
+                'asignado' => (string) $techo->valor,
+                'comprometido' => $techo->valorReferencia('comprometido'),
+                'obligado' => $techo->valorReferencia('obligado'),
+            ];
             $techo->update([
                 'valor_ajuste' => round($valor, 2),
                 'valor_comprometido_manual' => round($comprometido, 2),
@@ -174,8 +181,12 @@ class CalculadoraTechos
                 'techo_id' => $techo->id,
                 'seguimiento_id' => $techo->seguimiento_id,
                 'dependencia_id' => $techo->dependencia_id,
-                'valor_anterior' => $anterior,
+                'valor_anterior' => $anteriores['asignado'],
                 'valor_nuevo' => $techo->valor,
+                'comprometido_anterior' => $anteriores['comprometido'],
+                'comprometido_nuevo' => $comprometido,
+                'obligado_anterior' => $anteriores['obligado'],
+                'obligado_nuevo' => $obligado,
                 'origen' => OrigenCambioTecho::AjusteManual,
                 'motivo' => $motivo,
                 'soporte_disk' => $disk,
@@ -185,7 +196,11 @@ class CalculadoraTechos
                 'user_id' => $usuario->id,
             ]);
 
-            $this->auditoria->log(null, 'reporte_sectorial.techo_ajustado', $usuario, ['techo_id' => $techo->id, 'motivo' => $motivo], null, ['valor' => $anterior], ['valor' => (string) $techo->valor]);
+            $this->auditoria->log(null, 'reporte_sectorial.techo_ajustado', $usuario, ['techo_id' => $techo->id, 'motivo' => $motivo], null, $anteriores, [
+                'asignado' => (string) $techo->valor,
+                'comprometido' => $comprometido,
+                'obligado' => $obligado,
+            ]);
 
             return $techo;
         });
@@ -261,6 +276,10 @@ class CalculadoraTechos
                     'dependencia_id' => $dependencia->id,
                     'valor_anterior' => $valorAnterior,
                     'valor_nuevo' => $techo->valor,
+                    'comprometido_anterior' => $valorAnterior === null ? null : 0,
+                    'comprometido_nuevo' => $techo->valor_comprometido_manual,
+                    'obligado_anterior' => $valorAnterior === null ? null : 0,
+                    'obligado_nuevo' => $techo->valor_obligado_manual,
                     'origen' => OrigenCambioTecho::AjusteManual,
                     'motivo' => $motivo,
                     'user_id' => $usuario->id,

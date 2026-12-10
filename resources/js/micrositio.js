@@ -38,7 +38,7 @@ function montarSeriesTerritoriales() {
     };
     const fecha = value => value ? new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${value}T00:00:00Z`)) : '—';
 
-    document.querySelectorAll('[data-territorial-series]').forEach(container => {
+    document.querySelectorAll('[data-territorial-series]').forEach((container, chartIndex) => {
         const payload = JSON.parse(container.querySelector('[data-territorial-series-payload]')?.textContent || '{}');
         const series = payload.series || [];
         if (!series.length) return;
@@ -48,9 +48,70 @@ function montarSeriesTerritoriales() {
         const typeSelect = container.querySelector('[data-territorial-filter="tipo"]');
         const valueSelect = container.querySelector('[data-territorial-filter="valor"]');
         const chart = container.querySelector('[data-territorial-chart]');
+        const tooltip = container.querySelector('[data-territorial-chart-tooltip]');
         const tableBody = container.querySelector('[data-territorial-table-body]');
         const summary = container.querySelector('[data-territorial-series-summary]');
         const initial = series.find(item => item.predeterminada) || series[0];
+        let tooltipLocked = false;
+
+        tooltip.id = `territorial-chart-tooltip-${chartIndex}`;
+
+        const crearTexto = (tag, className, text) => {
+            const element = document.createElement(tag);
+            element.className = className;
+            element.textContent = text;
+            return element;
+        };
+        const ocultarTooltip = () => {
+            tooltip.hidden = true;
+            tooltipLocked = false;
+            delete tooltip.dataset.pointKey;
+        };
+        const posicionarTooltip = (clientX, clientY) => {
+            const margin = 12;
+            const gap = 16;
+            const width = tooltip.offsetWidth;
+            const height = tooltip.offsetHeight;
+            const left = Math.min(window.innerWidth - width - margin, Math.max(margin, clientX - (width / 2)));
+            const preferredTop = clientY - height - gap;
+            const top = preferredTop >= margin
+                ? preferredTop
+                : Math.min(window.innerHeight - height - margin, clientY + gap);
+
+            tooltip.style.left = `${left}px`;
+            tooltip.style.top = `${Math.max(margin, top)}px`;
+        };
+        const llenarTooltip = (point, pointKey) => {
+            const head = document.createElement('div');
+            head.className = 'territorial-chart-tooltip-head';
+            const period = document.createElement('div');
+            period.append(
+                crearTexto('span', 'territorial-chart-tooltip-label', 'Periodo'),
+                crearTexto('strong', '', point.periodo),
+            );
+            const value = document.createElement('div');
+            value.className = 'territorial-chart-tooltip-value';
+            value.append(
+                crearTexto('span', 'territorial-chart-tooltip-label', 'Valor'),
+                crearTexto('strong', '', `${number.format(point.valor)} ${payload.unidad || ''}`.trim()),
+            );
+            head.append(period, value);
+
+            const note = document.createElement('div');
+            note.className = 'territorial-chart-tooltip-note';
+            note.append(
+                crearTexto('span', 'territorial-chart-tooltip-label', 'Observación del reporte'),
+                crearTexto('p', '', point.observacion || 'Sin observación registrada.'),
+            );
+
+            tooltip.replaceChildren(
+                head,
+                crearTexto('p', 'territorial-chart-tooltip-meta', `Corte: ${fecha(point.fecha_corte)}${point.preliminar ? ' · Dato preliminar' : ''}`),
+                note,
+            );
+            tooltip.dataset.pointKey = pointKey;
+            tooltip.hidden = false;
+        };
 
         const seriesForTerritory = () => series.filter(item => item.territorio === territorySelect.value);
         const seriesForType = () => seriesForTerritory().filter(item => item.desagregacion_tipo === typeSelect.value);
@@ -66,6 +127,7 @@ function montarSeriesTerritoriales() {
         };
 
         const renderChart = item => {
+            ocultarTooltip();
             chart.replaceChildren();
             const points = item.puntos;
             const width = 900;
@@ -99,6 +161,11 @@ function montarSeriesTerritoriales() {
             }));
 
             if (coordinates.length > 1) {
+                const area = crearSvg('polygon', {
+                    points: `${coordinates[0].x},${top + plotHeight} ${coordinates.map(point => `${point.x},${point.y}`).join(' ')} ${coordinates.at(-1).x},${top + plotHeight}`,
+                    class: 'territorial-chart-area',
+                });
+                chart.appendChild(area);
                 const line = crearSvg('polyline', {
                     points: coordinates.map(point => `${point.x},${point.y}`).join(' '),
                     class: 'territorial-chart-line',
@@ -107,10 +174,61 @@ function montarSeriesTerritoriales() {
             }
 
             coordinates.forEach(({ point, x, y }, index) => {
-                const circle = crearSvg('circle', { cx: x, cy: y, r: 6, class: 'territorial-chart-point', tabindex: 0 });
+                const pointKey = `${item.key}-${index}`;
+                const detail = `${point.periodo}: ${number.format(point.valor)} ${payload.unidad || ''}. Corte: ${fecha(point.fecha_corte)}. Observación: ${point.observacion || 'Sin observación registrada.'}`.trim();
+                const circle = crearSvg('circle', {
+                    cx: x,
+                    cy: y,
+                    r: 6,
+                    class: 'territorial-chart-point',
+                    tabindex: 0,
+                    role: 'button',
+                    'aria-label': detail,
+                    'aria-describedby': tooltip.id,
+                });
                 const title = crearSvg('title');
-                title.textContent = `${point.periodo}: ${number.format(point.valor)} ${payload.unidad || ''}`.trim();
+                title.textContent = detail;
                 circle.appendChild(title);
+                circle.addEventListener('mouseenter', event => {
+                    if (tooltipLocked) return;
+                    llenarTooltip(point, pointKey);
+                    posicionarTooltip(event.clientX, event.clientY);
+                });
+                circle.addEventListener('mousemove', event => {
+                    if (!tooltipLocked) posicionarTooltip(event.clientX, event.clientY);
+                });
+                circle.addEventListener('mouseleave', () => {
+                    if (!tooltipLocked) ocultarTooltip();
+                });
+                circle.addEventListener('focus', () => {
+                    const bounds = circle.getBoundingClientRect();
+                    llenarTooltip(point, pointKey);
+                    posicionarTooltip(bounds.left + (bounds.width / 2), bounds.top);
+                });
+                circle.addEventListener('blur', () => {
+                    if (!tooltipLocked) ocultarTooltip();
+                });
+                circle.addEventListener('click', event => {
+                    event.stopPropagation();
+                    const shouldClose = tooltipLocked && tooltip.dataset.pointKey === pointKey;
+                    if (shouldClose) {
+                        ocultarTooltip();
+                        return;
+                    }
+
+                    tooltipLocked = true;
+                    llenarTooltip(point, pointKey);
+                    const bounds = circle.getBoundingClientRect();
+                    posicionarTooltip(bounds.left + (bounds.width / 2), bounds.top);
+                });
+                circle.addEventListener('keydown', event => {
+                    if (event.key === 'Escape') {
+                        ocultarTooltip();
+                    } else if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        circle.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                    }
+                });
                 chart.appendChild(circle);
 
                 if (coordinates.length <= 10 || index % Math.ceil(coordinates.length / 10) === 0 || index === coordinates.length - 1) {
@@ -143,6 +261,9 @@ function montarSeriesTerritoriales() {
         territorySelect.addEventListener('change', () => { updateTypes(); render(); });
         typeSelect.addEventListener('change', () => { updateValues(); render(); });
         valueSelect.addEventListener('change', render);
+        container.addEventListener('click', event => {
+            if (!event.target.closest('.territorial-chart-point')) ocultarTooltip();
+        });
         render();
     });
 }
