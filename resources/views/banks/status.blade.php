@@ -105,12 +105,20 @@
                 <div>
                     <h3>Tipo de trámite</h3>
                     <p>{{ $result['procedure_type'] ?? 'No registrado' }}</p>
+                    @if ($result['budget_mode'])
+                        <p>{{ $result['budget_mode'] }}</p>
+                        @foreach ($result['documents'] as $document)
+                            <h3>{{ $document->kind->label() }}</h3>
+                            <p class="result-filename">{{ $document->original_filename }}</p>
+                        @endforeach
+                    @else
                     <h3>Formato</h3>
                     <p class="result-filename">{{ $result['filename'] }}</p>
                     <p>{{ $result['file_size'] }} MB</p>
                     @if ($result['annex_filename'])
                         <h3>Anexo</h3>
                         <p>{{ $result['annex_filename'] }}</p>
+                    @endif
                     @endif
                     @if ($result['subject'])
                         <h3>Asunto</h3>
@@ -181,11 +189,14 @@
                     @csrf
                     <input type="hidden" name="numero_seguimiento" value="{{ $result['reference'] }}">
                     <h3>Enviar la corrección</h3>
-                    <p>El número de seguimiento se conserva. Cargue de nuevo el formato y, si aplica, el anexo.</p>
+                    <p>El número de seguimiento se conserva. {{ $result['budget_mode'] ? 'Cargue de nuevo los siete documentos en PDF.' : 'Cargue de nuevo el formato y, si aplica, el anexo.' }}</p>
                     @if ($errors->correction->any() || $errors->any())
                         <div class="bank-errors" role="alert"><ul>@foreach (array_merge($errors->correction->all(), $errors->all()) as $error)<li>{{ $error }}</li>@endforeach</ul></div>
                     @endif
                     <div class="bank-fields">
+                        @if ($result['budget_mode'])
+                            @include('banks.project-documents', ['visible' => true])
+                        @else
                         <div class="field full">
                             <label for="bank_file">Formato corregido <span aria-hidden="true">*</span></label>
                             <div class="bank-upload bank-upload-area">
@@ -200,6 +211,7 @@
                                 <p id="annex-file-help">Opcional. PDF o Word (.doc, .docx). Máximo 10 MB.</p>
                             </div>
                         </div>
+                        @endif
                     </div>
                     <div class="bank-submit-row"><button type="submit" class="request-button">Enviar corrección <span aria-hidden="true">→</span></button></div>
                 </form>

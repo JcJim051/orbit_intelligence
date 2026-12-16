@@ -1,11 +1,16 @@
 <?php
 
 return [
+    'budget_modes' => [
+        'with_budget' => 'Con trámite presupuestal',
+        'without_budget' => 'Sin trámite presupuestal',
+    ],
     'procedure_types' => [
-        'project_registration' => 'Registro, actualización y ajuste de proyectos en el Banco de Programas y Proyectos',
+        'project_registration' => 'Actualización y ajuste de proyectos en el Banco de Programas y Proyectos',
         'bank_certificate' => 'Solicitud de certificado del Banco de Programas y Proyectos',
         'technical_opinion' => 'Conceptos técnicos',
         'budget_certificate' => 'Certificados para trámites presupuestales',
+        'cancellation_release' => 'Anulación - Liberación',
         'cancellation' => 'Anulaciones',
         'release' => 'Liberaciones',
         'addition' => 'Adiciones',
@@ -14,6 +19,7 @@ return [
         'project_registration',
         'technical_opinion',
         'budget_certificate',
+        'cancellation_release',
         'cancellation',
         'release',
         'addition',

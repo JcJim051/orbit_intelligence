@@ -82,7 +82,7 @@ class BankRequestResource extends Resource
             ->columns([
                 TextColumn::make('dependencia.nombre')->label('Dependencia')->placeholder('Sin asignar')->searchable(['nombre', 'codigo']),
                 TextColumn::make('contract_type')->label('Tipo de solicitud')
-                    ->visible(fn (ListBankRequests $livewire): bool => $livewire->activeTab !== 'otros')
+                    ->visible(fn (ListBankRequests $livewire): bool => ! in_array($livewire->activeTab, ['otros', ...array_keys(config('bank_requests.budget_modes'))], true))
                     ->formatStateUsing(fn (string $state): string => config('bank_requests.certificate_options')[$state]
                         ?? match ($state) {
                             'cps' => 'CPS',
@@ -91,12 +91,12 @@ class BankRequestResource extends Resource
                         })
                     ->placeholder('—'),
                 TextColumn::make('subject')->label(fn (ListBankRequests $livewire): string => match (true) {
-                    $livewire->activeTab === 'otros' => 'BPIN',
+                    in_array($livewire->activeTab, ['otros', ...array_keys(config('bank_requests.budget_modes'))], true) => 'BPIN',
                     isset(config('bank_requests.certificate_options')[$livewire->activeTab]) => 'Valor',
                     default => 'BPIN / Valor',
                 })->limit(40)->searchable(),
                 TextColumn::make('contract_reference')->label('Cédula')->searchable()
-                    ->visible(fn (ListBankRequests $livewire): bool => ! in_array($livewire->activeTab, ['process', 'otros'], true))
+                    ->visible(fn (ListBankRequests $livewire): bool => ! in_array($livewire->activeTab, ['process', 'otros', ...array_keys(config('bank_requests.budget_modes'))], true))
                     ->state(fn (BankRequest $record): ?string => in_array($record->contract_type, ['cps_new', 'cps_add'], true)
                         && $record->procedure_type === 'bank_certificate' ? $record->contract_reference : null)
                     ->placeholder('—'),

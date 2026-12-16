@@ -61,15 +61,15 @@ class RadicacionBanco
         $dependencia->update(['codigo_radicacion' => $codigo]);
     }
 
-    public function radicar(Dependencia $dependencia, string $subject, string $officialName, string $email, UploadedFile $formato, ?UploadedFile $anexo, ?string $procedureType = null, ?string $contractType = null, ?string $contractReference = null, ?UploadedFile $personas = null): BankRequest
+    public function radicar(Dependencia $dependencia, string $subject, string $officialName, string $email, UploadedFile $formato, ?UploadedFile $anexo, ?string $procedureType = null, ?string $contractType = null, ?string $contractReference = null, ?UploadedFile $personas = null, ?string $budgetMode = null, array $documentos = []): BankRequest
     {
-        $solicitud = $this->guardarEnvio(null, $dependencia, $subject, $officialName, $email, $formato, $anexo, $procedureType, $contractType, $contractReference, $personas);
+        $solicitud = $this->guardarEnvio(null, $dependencia, $subject, $officialName, $email, $formato, $anexo, $procedureType, $contractType, $contractReference, $personas, $budgetMode, $documentos);
         $this->enviar(fn () => Mail::to($solicitud->email)->send(new SolicitudRecibida($solicitud)));
 
         return $solicitud;
     }
 
-    public function corregir(BankRequest $solicitud, UploadedFile $formato, ?UploadedFile $anexo): BankRequest
+    public function corregir(BankRequest $solicitud, UploadedFile $formato, ?UploadedFile $anexo, array $documentos = []): BankRequest
     {
         if ($solicitud->status !== BankRequestStatus::Devuelto) {
             throw ValidationException::withMessages([
@@ -84,7 +84,7 @@ class RadicacionBanco
             ]);
         }
 
-        $solicitud = $this->guardarEnvio($solicitud, $dependencia, $solicitud->subject, $solicitud->official_name, $solicitud->email, $formato, $anexo);
+        $solicitud = $this->guardarEnvio($solicitud, $dependencia, $solicitud->subject, $solicitud->official_name, $solicitud->email, $formato, $anexo, budgetMode: $solicitud->budget_mode, documentos: $documentos);
         $this->enviar(fn () => Mail::to($solicitud->email)->send(new EstadoActualizado($solicitud, 'Recibimos la corrección y el expediente volvió a revisión.')));
 
         return $solicitud;
@@ -247,12 +247,12 @@ class RadicacionBanco
         ]);
     }
 
-    private function guardarEnvio(?BankRequest $existente, Dependencia $dependencia, string $subject, string $officialName, string $email, UploadedFile $formato, ?UploadedFile $anexo, ?string $procedureType = null, ?string $contractType = null, ?string $contractReference = null, ?UploadedFile $personas = null): BankRequest
+    private function guardarEnvio(?BankRequest $existente, Dependencia $dependencia, string $subject, string $officialName, string $email, UploadedFile $formato, ?UploadedFile $anexo, ?string $procedureType = null, ?string $contractType = null, ?string $contractReference = null, ?UploadedFile $personas = null, ?string $budgetMode = null, array $documentos = []): BankRequest
     {
         $rutas = [];
 
         try {
-            return DB::transaction(function () use ($existente, $dependencia, $subject, $officialName, $email, $formato, $anexo, $procedureType, $contractType, $contractReference, $personas, &$rutas): BankRequest {
+            return DB::transaction(function () use ($existente, $dependencia, $subject, $officialName, $email, $formato, $anexo, $procedureType, $contractType, $contractReference, $personas, $budgetMode, $documentos, &$rutas): BankRequest {
                 if (! $existente instanceof BankRequest) {
                     app(HorarioRecepcionBanco::class)->exigirAbierto();
                 }
@@ -288,6 +288,7 @@ class RadicacionBanco
                         'dependencia_id' => $dependencia->id,
                         'secretariat' => $dependencia->nombre,
                         'procedure_type' => $procedureType,
+                        'budget_mode' => $budgetMode,
                         'contract_type' => $procedureType === 'bank_certificate' ? $contractType : null,
                         'contract_reference' => $procedureType === 'bank_certificate' ? $contractReference : null,
                         'subject' => $subject,
@@ -306,14 +307,16 @@ class RadicacionBanco
 
                 $solicitud->files()->create([
                     'version' => $version,
-                    'kind' => BankRequestFileKind::Formato,
+                    'kind' => $budgetMode ? BankRequestFileKind::Justificacion : BankRequestFileKind::Formato,
                     'file_path' => $rutaFormato,
                     'original_filename' => $formato->getClientOriginalName(),
                     'file_mime_type' => $formato->getMimeType(),
                     'file_size' => $formato->getSize(),
                 ]);
 
-                foreach ([BankRequestFileKind::Anexo->value => $anexo, BankRequestFileKind::PersonasCps->value => $personas] as $tipo => $archivo) {
+                unset($documentos[BankRequestFileKind::Justificacion->value]);
+                $adjuntos = $budgetMode ? $documentos : [BankRequestFileKind::Anexo->value => $anexo, BankRequestFileKind::PersonasCps->value => $personas];
+                foreach ($adjuntos as $tipo => $archivo) {
                     if (! $archivo instanceof UploadedFile) {
                         continue;
                     }

@@ -39,8 +39,8 @@ class StoreBankRequest extends FormRequest
             ],
             'official_name' => ['required', 'string', 'max:150'],
             'email' => ['required', 'email', 'max:254'],
-            'bank_file' => BankDocumentRules::archivo(true),
-            'annex_file' => BankDocumentRules::archivo(false),
+            'budget_mode' => ['exclude_unless:procedure_type,project_registration', 'required', 'string', Rule::in(array_keys(config('bank_requests.budget_modes')))],
+            ...BankDocumentRules::documentos($this->input('procedure_type') === 'project_registration'),
         ];
     }
 
@@ -70,6 +70,8 @@ class StoreBankRequest extends FormRequest
         return [
             'codigo.required' => 'Ingrese el código de la dependencia.',
             'codigo.max' => 'El código no puede superar los 20 caracteres.',
+            'budget_mode.required' => 'Seleccione con o sin trámite presupuestal.',
+            'budget_mode.in' => 'Seleccione una modalidad presupuestal válida.',
             'procedure_type.required' => 'Seleccione el tipo de trámite.',
             'procedure_type.in' => 'Seleccione uno de los tipos de trámite del listado.',
             'contract_type.required' => 'Seleccione el tipo de solicitud.',
@@ -98,6 +100,7 @@ class StoreBankRequest extends FormRequest
             'email.email' => 'Ingrese un correo electrónico válido.',
             'email.max' => 'El correo electrónico no puede superar los 254 caracteres.',
             ...BankDocumentRules::messages('bank_file', 'el formato'),
+            ...BankDocumentRules::mensajesProyecto(),
             ...BankDocumentRules::messages('annex_file', 'el anexo'),
         ];
     }

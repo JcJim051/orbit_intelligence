@@ -14,7 +14,8 @@
             <h2 id="bank-guidance-title">Antes de comenzar</h2>
             <ol class="bank-steps">
                 <li><strong>Escriba el código</strong><span>Planeación se lo entrega a la secretaría. El sistema muestra la dependencia para que la confirme.</span></li>
-                <li><strong>Adjunte el formato</strong><span>PDF o Word, con un tamaño máximo de 10 MB. El anexo es opcional.</span></li>
+                <li id="standard-file-guide"><strong>Adjunte el formato</strong><span>PDF o Word, con un tamaño máximo de 10 MB. El anexo es opcional.</span></li>
+                <li id="project-file-guide" hidden><strong>Adjunte los siete documentos</strong><span>Un PDF por campo, de máximo 10 MB cada uno.</span></li>
                 <li><strong>Conserve su número</strong><span>Lo verá al enviar y también llegará al correo que escriba.</span></li>
             </ol>
             <div class="bank-guidance-consult"><p>¿Ya envió una solicitud?</p><a class="bank-secondary-action" href="{{ route('banks.status.create') }}">Consultar estado</a></div>
@@ -99,6 +100,16 @@
                                     <p id="procedure-type-help" class="bank-procedure-help">{{ $procedureTypes[old('procedure_type')] ?? 'Seleccione el servicio que necesita solicitar.' }}</p>
                                     @error('procedure_type')<p class="field-error" id="procedure_type-error">{{ $message }}</p>@enderror
                                 </div>
+                                @php($isProject = old('procedure_type') === 'project_registration')
+                                <div class="field full" id="budget-modes" role="radiogroup" aria-label="Modalidad presupuestal" @if (!$isProject) hidden @endif>
+                                    @foreach (config('bank_requests.budget_modes') as $mode => $label)
+                                        <label>
+                                            <input type="radio" name="budget_mode" value="{{ $mode }}" @checked(old('budget_mode') === $mode) required @disabled(!$isProject)>
+                                            {{ $label }}
+                                        </label>
+                                    @endforeach
+                                    @error('budget_mode')<p class="field-error">{{ $message }}</p>@enderror
+                                </div>
                                 <div class="field" id="contract-type-field" @if (!$isBankCertificate) hidden @endif>
                                     <label for="contract_type">Tipo de solicitud <span aria-hidden="true">*</span></label>
                                     <select id="contract_type" name="contract_type" @required($isBankCertificate) @disabled(!$isBankCertificate) @error('contract_type') aria-invalid="true" aria-describedby="contract_type-error" @enderror>
@@ -141,10 +152,11 @@
                                     <p id="email-help">Aquí recibirás las notificaciones de la solicitud y el número de seguimiento.</p>
                                     @error('email')<p class="field-error" id="email-error">{{ $message }}</p>@enderror
                                 </div>
-                                <div class="field full">
+                                @include('banks.project-documents', ['visible' => $isProject && old('budget_mode')])
+                                <div class="field full" data-standard-document @if ($isProject) hidden @endif>
                                     <label for="bank_file">Formato <span aria-hidden="true">*</span></label>
                                     <div class="bank-upload bank-upload-area">
-                                        <input id="bank_file" name="bank_file" type="file" accept=".pdf,.doc,.docx" required aria-describedby="bank-file-help @error('bank_file') bank_file-error @enderror" @error('bank_file') aria-invalid="true" @enderror>
+                                        <input id="bank_file" name="bank_file" type="file" @disabled($isProject) accept=".pdf,.doc,.docx" required aria-describedby="bank-file-help @error('bank_file') bank_file-error @enderror" @error('bank_file') aria-invalid="true" @enderror>
                                         <p id="bank-file-help">PDF o Word (.doc, .docx). Máximo 10 MB.</p>
                                     </div>
                                     <p id="bank-preview-message" class="file-preview-message" role="status" hidden></p>
@@ -155,10 +167,10 @@
                                     </details>
                                     @error('bank_file')<p class="field-error" id="bank_file-error">{{ $message }}</p>@enderror
                                 </div>
-                                <div class="field full">
+                                <div class="field full" data-standard-document @if ($isProject) hidden @endif>
                                     <label for="annex_file">Anexo</label>
                                     <div class="bank-upload bank-upload-area">
-                                        <input id="annex_file" name="annex_file" type="file" accept=".pdf,.doc,.docx" aria-describedby="annex-file-help @error('annex_file') annex_file-error @enderror" @error('annex_file') aria-invalid="true" @enderror>
+                                        <input id="annex_file" name="annex_file" type="file" @disabled($isProject) accept=".pdf,.doc,.docx" aria-describedby="annex-file-help @error('annex_file') annex_file-error @enderror" @error('annex_file') aria-invalid="true" @enderror>
                                         <p id="annex-file-help">Opcional. PDF o Word (.doc, .docx). Máximo 10 MB.</p>
                                     </div>
                                     @error('annex_file')<p class="field-error" id="annex_file-error">{{ $message }}</p>@enderror

@@ -24,6 +24,7 @@ class BankRequest extends Model
         'dependencia_id',
         'secretariat',
         'procedure_type',
+        'budget_mode',
         'contract_type',
         'contract_reference',
         'subject',
@@ -65,6 +66,20 @@ class BankRequest extends Model
     public function events(): HasMany
     {
         return $this->hasMany(BankRequestEvent::class);
+    }
+
+    /** @return list<BankRequestFile> */
+    public function documentosProyecto(): array
+    {
+        if (! $this->budget_mode) {
+            return [];
+        }
+
+        $archivos = $this->files->sortByDesc('version')->unique('kind')->keyBy(fn (BankRequestFile $archivo): string => $archivo->kind->value);
+
+        return collect(BankRequestFileKind::documentosProyecto())
+            ->map(fn (BankRequestFileKind $tipo): ?BankRequestFile => $archivos->get($tipo->value))
+            ->filter()->values()->all();
     }
 
     public function archivoActual(BankRequestFileKind $kind): ?BankRequestFile
