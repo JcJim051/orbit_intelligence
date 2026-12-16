@@ -2,8 +2,41 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\BankRequestFileKind;
+
 class BankDocumentRules
 {
+    /** @return array<string, list<string>> */
+    public static function documentos(bool $proyecto): array
+    {
+        if (! $proyecto) {
+            return [
+                'bank_file' => self::archivo(true),
+                'annex_file' => self::archivo(false),
+            ];
+        }
+
+        $rules = [];
+        foreach (BankRequestFileKind::documentosProyecto() as $tipo) {
+            $rules['documents.'.$tipo->value] = ['bail', 'required', 'file', 'mimes:pdf', 'extensions:pdf', 'max:10240'];
+        }
+
+        return $rules;
+    }
+
+    /** @return array<string, string> */
+    public static function mensajesProyecto(): array
+    {
+        $messages = [];
+        foreach (BankRequestFileKind::documentosProyecto() as $tipo) {
+            $campo = 'documents.'.$tipo->value;
+            $messages += self::messages($campo, $tipo->label());
+            $messages[$campo.'.mimes'] = $messages[$campo.'.extensions'] = $tipo->label().': adjunte un PDF.';
+        }
+
+        return $messages;
+    }
+
     public const MAX_FIRMADO_KB = 20480;
 
     /** @return array<int, string> */

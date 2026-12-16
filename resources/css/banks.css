@@ -1044,7 +1044,10 @@ body.hc .bank-consult-page .bank-correction .bank-upload-area input[type=file] {
 .bank-procedure-help { margin: 6px 0 0; font-size: .75rem; line-height: 1.5; color: #526174; overflow-wrap: anywhere; }
 body.hc .bank-procedure-help { color: #fff; }
 
-.bank-fields .field[hidden] { display: none; }
+.bank-fields .field[hidden], #standard-file-guide[hidden], #project-file-guide[hidden] { display: none; }
+#budget-modes:not([hidden]) { display: flex; flex-wrap: wrap; gap: 10px 24px; }
+#budget-modes label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+#budget-modes input { width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: #0645c0; }
 
 .bank-hours-notice { padding: 18px; border: 1px solid #c7d5eb; border-radius: 10px; background: #f3f6fb; color: #212f3c; }
 .bank-hours-notice h2 { margin: 0 0 10px; font-size: 1.125rem; }

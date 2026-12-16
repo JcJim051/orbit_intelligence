@@ -134,6 +134,18 @@ function selectedProcedureRequiresBpin() {
 function updateProcedureFields() {
     if (!procedureType) return;
 
+    const isProject = procedureType.value === 'project_registration';
+    const modes = document.querySelector('#budget-modes');
+    modes.hidden = !isProject;
+    modes.querySelectorAll('input').forEach((input) => { input.disabled = !isProject; });
+    const showDocuments = isProject && Boolean(modes.querySelector(':checked'));
+    document.querySelectorAll('[data-standard-document], [data-project-document]').forEach((field) => {
+        field.hidden = field.hasAttribute('data-project-document') ? !showDocuments : isProject;
+        field.querySelector('input').disabled = field.hidden;
+    });
+    document.querySelector('#standard-file-guide').hidden = isProject;
+    document.querySelector('#project-file-guide').hidden = !isProject;
+
     const isBankCertificate = procedureType.value === 'bank_certificate';
     const hasCertificateOption = isBankCertificate && contractType.value !== '';
     const requiresBpin = selectedProcedureRequiresBpin();
@@ -165,6 +177,7 @@ function updateProcedureFields() {
     }
 }
 
+document.querySelector('#budget-modes')?.addEventListener('change', updateProcedureFields);
 procedureType?.addEventListener('change', updateProcedureFields);
 contractType?.addEventListener('change', updateProcedureFields);
 procedureType?.form?.addEventListener('reset', () => { queueMicrotask(updateProcedureFields); });

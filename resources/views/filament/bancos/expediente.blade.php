@@ -2,6 +2,7 @@
     use App\Enums\BankRequestFileKind;
     use App\Enums\BankRequestStatus;
 
+    $documentosProyecto = $solicitud->documentosProyecto();
     $formato = $solicitud->archivoActual(BankRequestFileKind::Formato);
     $anexo = $solicitud->archivoVigente(BankRequestFileKind::Anexo);
     $personas = $solicitud->archivoActual(BankRequestFileKind::PersonasCps);
@@ -10,7 +11,7 @@
     $versionVigente = $formato?->version ?? $anexo?->version ?? 1;
     $mostrarVersionesAnteriores = ! auth()->user()?->isInvestmentManager();
     if ($mostrarVersionesAnteriores) {
-        $vigentes = collect([$formato, $anexo, $personas, $vistoBueno, $firmado])->filter()->pluck('id');
+        $vigentes = collect([...$documentosProyecto, $formato, $anexo, $personas, $vistoBueno, $firmado])->filter()->pluck('id');
         $anteriores = $solicitud->files->whereNotIn('id', $vigentes)->sortBy('id')->groupBy('version');
     }
     $eventos = $solicitud->events->sortBy('id');
@@ -43,6 +44,18 @@
     </dl>
 
     <section class="banco-paso" aria-labelledby="paso-documento">
+        @if ($solicitud->budget_mode)
+            <h3 id="paso-documento">1. Documentos recibidos</h3>
+            <p>{{ config('bank_requests.budget_modes')[$solicitud->budget_mode] }}</p>
+            <ul>
+                @foreach ($documentosProyecto as $archivo)
+                    <li>
+                        <span>{{ $archivo->kind->label() }} · versión {{ $archivo->version }}</span>
+                        @include('filament.bancos.archivo-acciones', ['archivo' => $archivo])
+                    </li>
+                @endforeach
+            </ul>
+        @else
         <h3 id="paso-documento">1. Documento recibido</h3>
         <p>Revise el formato vigente de la secretaría asignada. Si ya hubo una corrección, esta es la última versión.</p>
         <ul>
@@ -67,6 +80,7 @@
                 @endif
             </li>
         </ul>
+        @endif
     </section>
 
     @if ($estado->permiteDecisionInicial())
@@ -89,7 +103,7 @@
                     <p>Realice el trámite en la otra plataforma y adjunte aquí el documento para enviarlo a Gerencia.</p>
                     @break
                 @case(BankRequestStatus::EnFirma)
-                    <p>Gerencia debe comparar el documento con el formato y el anexo recibidos, descargarlo, firmarlo y cargar la versión firmada.</p>
+                    <p>Gerencia debe comparar el documento con {{ $solicitud->budget_mode ? 'los siete documentos recibidos' : 'el formato y el anexo recibidos' }}, descargarlo, firmarlo y cargar la versión firmada.</p>
                     @break
                 @case(BankRequestStatus::Firmado)
                     <p>El certificado firmado está guardado y listo para enviar a la secretaría.</p>

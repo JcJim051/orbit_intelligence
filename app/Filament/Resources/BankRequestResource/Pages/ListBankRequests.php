@@ -33,6 +33,11 @@ class ListBankRequests extends ListRecords
                 fn (Builder $query): Builder => $query->where('procedure_type', 'bank_certificate')->where('contract_type', $tipo),
             );
         }
+        foreach (config('bank_requests.budget_modes') as $modo => $nombre) {
+            $tabs[$modo] = Tab::make($nombre)->modifyQueryUsing(
+                fn (Builder $query): Builder => $query->where('procedure_type', 'project_registration')->where('budget_mode', $modo),
+            );
+        }
         $tabs['otros'] = Tab::make('Otros trámites')->modifyQueryUsing(
             fn (Builder $query): Builder => $query->where(fn (Builder $tramites): Builder => $tramites
                 ->whereNull('procedure_type')->orWhere('procedure_type', '!=', 'bank_certificate')),

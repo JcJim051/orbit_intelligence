@@ -40,7 +40,7 @@ class PublicBankRequestController extends Controller
 
         return view('banks.create', [
             'recepcion' => app(HorarioRecepcionBanco::class)->estado(),
-            'procedureTypes' => config('bank_requests.procedure_types'),
+            'procedureTypes' => array_diff_key(config('bank_requests.procedure_types'), array_flip(['cancellation', 'release'])),
             'dependencia' => $dependencia,
             'codigo' => $dependencia ? $this->radicacion->normalizarCodigo((string) $codigo) : null,
         ]);
@@ -82,12 +82,14 @@ class PublicBankRequestController extends Controller
             $subject,
             $request->validated('official_name'),
             $request->validated('email'),
-            $request->file('bank_file'),
-            $request->file('annex_file'),
+            $request->validated('documents.justificacion') ?? $request->validated('bank_file'),
+            $request->validated('annex_file'),
             $request->validated('procedure_type'),
             $request->validated('contract_type'),
             $request->validated('contract_reference'),
             $request->validated('mass_file'),
+            $request->validated('budget_mode'),
+            $request->validated('documents', []),
         );
 
         $request->session()->forget('bank_codigo');
@@ -233,8 +235,9 @@ class PublicBankRequestController extends Controller
 
         $this->radicacion->corregir(
             $solicitud,
-            $request->file('bank_file'),
-            $request->file('annex_file'),
+            $request->validated('documents.justificacion') ?? $request->validated('bank_file'),
+            $request->validated('annex_file'),
+            $request->validated('documents', []),
         );
 
         $request->session()->put('bank_consulta_numero', $solicitud->numero_seguimiento);
@@ -294,6 +297,8 @@ class PublicBankRequestController extends Controller
             'secretariat' => $solicitud->secretariat,
             'subject' => $solicitud->subject,
             'procedure_type' => config('bank_requests.procedure_types')[$solicitud->procedure_type] ?? 'No registrado',
+            'budget_mode' => config('bank_requests.budget_modes')[$solicitud->budget_mode] ?? null,
+            'documents' => $solicitud->documentosProyecto(),
             'filename' => $formato->original_filename ?? $solicitud->original_filename,
             'annex_filename' => $anexo?->original_filename,
             'file_size' => round(($formato->file_size ?? $solicitud->file_size) / 1024 / 1024, 2),

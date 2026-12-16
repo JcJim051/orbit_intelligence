@@ -148,6 +148,18 @@ class BankRequestReviewTest extends TestCase
             }
         }
 
+        foreach (['with_budget', 'without_budget'] as $modo) {
+            $proyectos[$modo] = BankRequest::factory()->create([
+                'dependencia_id' => $dependencia->id, 'status' => BankRequestStatus::EnFirma,
+                'procedure_type' => 'project_registration', 'budget_mode' => $modo,
+            ]);
+        }
+        foreach ($proyectos as $modo => $proyecto) {
+            $page->set('activeTab', $modo)->assertCanSeeTableRecords([$proyecto])
+                ->assertCanNotSeeTableRecords([$otro, ...array_values(array_diff_key($proyectos, [$modo => true]))])
+                ->assertSee('BPIN');
+        }
+
         $page->set('activeTab', 'otros')
             ->assertCanSeeTableRecords([$otro])
             ->assertCanNotSeeTableRecords($certificados->values())
