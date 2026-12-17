@@ -89,10 +89,11 @@ class BankRequestTest extends TestCase
     }
 
     /** @return array<string, UploadedFile> */
-    private function documentosProyecto(string $prefijo = ''): array
+    private function documentosProyecto(string $prefijo = '', bool $concepto = false): array
     {
         $archivos = [];
-        foreach (['justificacion', 'carta', 'soporte', 'certificado_plan', 'plan_inversion', 'presupuesto', 'cronograma'] as $tipo) {
+        $tipos = $concepto ? ['recursos', 'justificacion_sector', 'carta_movimiento', 'certificado_banco'] : ['justificacion', 'carta', 'soporte', 'certificado_plan', 'plan_inversion', 'presupuesto', 'cronograma'];
+        foreach ($tipos as $tipo) {
             $archivos[$tipo] = UploadedFile::fake()->create($prefijo.$tipo.'.pdf', 10240, 'application/pdf');
         }
 
@@ -101,19 +102,22 @@ class BankRequestTest extends TestCase
 
     #[TestWith(['with_budget', 'Con trámite presupuestal'])]
     #[TestWith(['without_budget', 'Sin trámite presupuestal'])]
-    public function test_project_documents_are_versioned_and_visible_to_reviewer_and_manager(string $modo, string $label): void
+    #[TestWith([null, 'Certificados para trámites presupuestales'])]
+    #[TestWith([null, 'Conceptos técnicos', true])]
+    public function test_project_documents_are_versioned_and_visible_to_reviewer_and_manager(?string $modo, string $label, bool $concepto = false): void
     {
         Mail::fake();
         Storage::fake('local');
         $dependencia = $this->dependencia();
         $this->post(route('banks.store'), [
-            'codigo' => 'EDU-2026', 'procedure_type' => 'project_registration', 'budget_mode' => $modo,
+            'codigo' => 'EDU-2026', 'procedure_type' => $concepto ? 'technical_opinion' : ($modo === null ? 'budget_certificate' : 'project_registration'),
+            ...($modo === null ? [] : ['budget_mode' => $modo]),
             'subject' => '0012345', 'official_name' => 'Prueba', 'email' => 'prueba@example.com',
-            'documents' => $this->documentosProyecto(),
+            'documents' => $this->documentosProyecto(concepto: $concepto),
         ])->assertSessionHasNoErrors()->assertRedirectToRoute('banks.create');
         $record = BankRequest::sole();
         $this->assertSame($modo, $record->budget_mode);
-        $this->assertCount(7, $record->files);
+        $this->assertCount($concepto ? 4 : 7, $record->files);
         Storage::disk('local')->assertExists($record->files->pluck('file_path')->all());
         Mail::assertSent(SolicitudRecibida::class);
         $revisor = User::factory()->create(['role' => UserRole::BankReviewer]);
@@ -121,15 +125,15 @@ class BankRequestTest extends TestCase
         $service = app(RadicacionBanco::class);
         $service->cambiarEstado($record, BankRequestStatus::Devuelto, $revisor, 'Corregir los soportes.');
         $this->post(route('banks.status'), ['lookup' => $record->numero_seguimiento]);
-        $this->get(route('banks.status.create'))->assertOk()->assertSee($label)->assertSee('cronograma.pdf')->assertDontSee('name="bank_file"', false);
+        $this->get(route('banks.status.create'))->assertOk()->assertSee($label)->assertSee($concepto ? 'certificado_banco.pdf' : 'cronograma.pdf')->assertDontSee('name="bank_file"', false);
         $this->post(route('banks.correct'), ['numero_seguimiento' => $record->numero_seguimiento])
-            ->assertSessionHasErrors(['documents.carta']);
+            ->assertSessionHasErrors([$concepto ? 'documents.recursos' : 'documents.carta']);
         $this->post(route('banks.correct'), [
-            'numero_seguimiento' => $record->numero_seguimiento, 'documents' => $this->documentosProyecto('nuevo-'),
+            'numero_seguimiento' => $record->numero_seguimiento, 'documents' => $this->documentosProyecto('nuevo-', $concepto),
         ])->assertSessionHasNoErrors();
-        $this->assertCount(14, $record->refresh()->files);
+        $this->assertCount($concepto ? 8 : 14, $record->refresh()->files);
         $this->assertSame(BankRequestStatus::Recibido, $record->status);
-        $this->actingAs($revisor)->get('/gestion/solicitudes-banco/'.$record->id)->assertOk()->assertSee($label)->assertSee('nuevo-cronograma.pdf');
+        $this->actingAs($revisor)->get('/gestion/solicitudes-banco/'.$record->id)->assertOk()->assertSee($label)->assertSee($concepto ? 'nuevo-certificado_banco.pdf' : 'nuevo-cronograma.pdf');
         $service->cambiarEstado($record, BankRequestStatus::Aceptado, $revisor, null);
         $service->enviarAFirma($record->refresh(), $revisor, UploadedFile::fake()->create('visto.pdf', 20, 'application/pdf'));
         $gerente = User::factory()->create(['role' => UserRole::InvestmentManager]);
@@ -153,9 +157,54 @@ class BankRequestTest extends TestCase
         $this->assertDatabaseCount('bank_requests', 0);
     }
 
+    public function test_budget_certificate_requires_seven_documents_without_a_budget_mode(): void
+    {
+        $this->dependencia();
+        $this->post(route('banks.identify'), ['codigo' => 'EDU-2026']);
+        $this->from(route('banks.create'))->post(route('banks.store'), [
+            'codigo' => 'EDU-2026', 'procedure_type' => 'budget_certificate',
+        ])->assertSessionHasErrors(['documents.justificacion', 'documents.carta', 'documents.soporte',
+            'documents.certificado_plan', 'documents.plan_inversion', 'documents.presupuesto', 'documents.cronograma'])
+            ->assertSessionDoesntHaveErrors(['budget_mode', 'bank_file']);
+        $response = $this->get(route('banks.create'))->assertOk();
+        $form = new \DOMDocument;
+        $form->loadHTML($response->getContent(), LIBXML_NOERROR);
+        $xpath = new \DOMXPath($form);
+        $this->assertCount(7, $xpath->query('//*[@data-project-document and not(@hidden)]//input[@required and not(@disabled)]'));
+        $this->assertCount(0, $xpath->query('//*[@id="budget-modes" or @data-standard-document]//input[not(@disabled)]'));
+    }
+
+    public function test_technical_opinion_requires_four_named_pdf_documents(): void
+    {
+        $this->dependencia();
+        $this->post(route('banks.identify'), ['codigo' => 'EDU-2026']);
+        $this->from(route('banks.create'))->post(route('banks.store'), [
+            'codigo' => 'EDU-2026', 'procedure_type' => 'technical_opinion',
+        ])->assertSessionHasErrors(['documents.recursos', 'documents.justificacion_sector', 'documents.carta_movimiento', 'documents.certificado_banco'])
+            ->assertSessionDoesntHaveErrors(['bank_file', 'annex_file', 'budget_mode', 'documents.justificacion_mov']);
+        $response = $this->get(route('banks.create'))->assertOk();
+        $form = new \DOMDocument;
+        $form->loadHTML('<?xml encoding="UTF-8">'.$response->getContent(), LIBXML_NOERROR);
+        $xpath = new \DOMXPath($form);
+        $this->assertCount(4, $xpath->query('//input[@type="file" and @required and not(@disabled) and @accept=".pdf,application/pdf"]'));
+        $this->assertCount(0, $xpath->query('//*[@data-standard-document or @id="budget-modes"]//input[not(@disabled)]'));
+        $labels = $xpath->query('//*[@data-project-document and not(@hidden)]/label/text()[1]');
+        $this->assertSame([
+            'Certificado de existencia de recursos',
+            'Justificación técnica expedida por la secretaría sectorial responsable de la ordenación del gasto',
+            'Carta de presentación del movimiento presupuestal que contenga el árbol presupuestal',
+            'Certificado del Banco de Programas y Proyectos de Inversión para trámites presupuestales de los proyectos mencionados en el árbol presupuestal',
+        ], array_map(fn (\DOMNode $node): string => trim($node->textContent), iterator_to_array($labels)));
+        $this->post(route('banks.store'), [
+            'codigo' => 'EDU-2026', 'procedure_type' => 'technical_opinion',
+            'documents' => [
+                'recursos' => UploadedFile::fake()->create('recursos.doc', 20, 'application/msword'),
+                'certificado_banco' => UploadedFile::fake()->create('banco.pdf', 10241, 'application/pdf'),
+            ],
+        ])->assertSessionHasErrors(['documents.recursos' => 'Certificado de existencia de recursos: adjunte un PDF.', 'documents.certificado_banco' => 'El archivo no puede superar los 10 MB.']);
+    }
+
     #[TestWith(['bank_certificate'])]
-    #[TestWith(['technical_opinion'])]
-    #[TestWith(['budget_certificate'])]
     #[TestWith(['cancellation_release'])]
     #[TestWith(['cancellation'])]
     #[TestWith(['release'])]
@@ -211,7 +260,7 @@ class BankRequestTest extends TestCase
         Storage::fake('local');
         $this->dependencia();
         $this->post(route('banks.store'), [
-            'codigo' => 'EDU-2026', 'procedure_type' => 'technical_opinion', 'subject' => '1234567890', 'official_name' => 'Prueba', 'email' => 'prueba@example.com',
+            'codigo' => 'EDU-2026', 'procedure_type' => 'addition', 'subject' => '1234567890', 'official_name' => 'Prueba', 'email' => 'prueba@example.com',
             'bank_file' => UploadedFile::fake()->create('banco.'.$extension, 10, $mime),
         ])->assertSessionHasErrors(['bank_file' => 'El archivo debe ser PDF o Word.']);
         $this->assertDatabaseCount('bank_requests', 0);
@@ -225,7 +274,7 @@ class BankRequestTest extends TestCase
         Storage::fake('local');
         $this->dependencia('Secretaría de Salud', 'SALUD-26');
         $this->post(route('banks.store'), [
-            'codigo' => 'SALUD-26', 'procedure_type' => 'technical_opinion', 'subject' => '1234567890', 'official_name' => 'Prueba', 'email' => 'prueba@example.com',
+            'codigo' => 'SALUD-26', 'procedure_type' => 'addition', 'subject' => '1234567890', 'official_name' => 'Prueba', 'email' => 'prueba@example.com',
             'bank_file' => UploadedFile::fake()->create('banco.'.$extension, 10, $mime),
         ])->assertRedirectToRoute('banks.create')->assertSessionHas('bank_request_reference');
         $record = BankRequest::sole();
@@ -284,7 +333,7 @@ class BankRequestTest extends TestCase
         $file = new UploadedFile($temporaryFile, 'banco.pdf', null, null, true);
         try {
             $this->post(route('banks.store'), [
-                'codigo' => 'EDU-2026', 'procedure_type' => 'technical_opinion', 'subject' => '1234567890', 'official_name' => 'Prueba', 'email' => 'invalido',
+                'codigo' => 'EDU-2026', 'procedure_type' => 'addition', 'subject' => '1234567890', 'official_name' => 'Prueba', 'email' => 'invalido',
                 'bank_file' => $file,
             ])->assertSessionHasErrors(['bank_file', 'email']);
         } finally {
@@ -298,7 +347,7 @@ class BankRequestTest extends TestCase
     {
         $this->dependencia();
         $this->post(route('banks.store'), [
-            'codigo' => 'EDU-2026', 'procedure_type' => 'technical_opinion', 'subject' => '1234567890', 'official_name' => 'Prueba', 'email' => 'prueba@example.com',
+            'codigo' => 'EDU-2026', 'procedure_type' => 'addition', 'subject' => '1234567890', 'official_name' => 'Prueba', 'email' => 'prueba@example.com',
             'bank_file' => UploadedFile::fake()->create('banco.pdf', 10241, 'application/pdf'),
         ])->assertSessionHasErrors(['bank_file' => 'El archivo no puede superar los 10 MB.']);
         $this->assertDatabaseCount('bank_requests', 0);
@@ -309,7 +358,7 @@ class BankRequestTest extends TestCase
         $this->dependencia()->update(['activo' => false]);
 
         $this->post(route('banks.store'), [
-            'codigo' => 'EDU-2026', 'procedure_type' => 'technical_opinion', 'subject' => '1234567890', 'official_name' => 'Prueba', 'email' => 'prueba@example.com',
+            'codigo' => 'EDU-2026', 'procedure_type' => 'addition', 'subject' => '1234567890', 'official_name' => 'Prueba', 'email' => 'prueba@example.com',
             'bank_file' => UploadedFile::fake()->create('banco.pdf', 10, 'application/pdf'),
         ])->assertSessionHasErrors(['codigo' => 'No encontramos una dependencia activa con ese código. Verifique e intente de nuevo.']);
 
@@ -395,7 +444,7 @@ class BankRequestTest extends TestCase
         $dependencia = $this->dependencia();
         $this->post(route('banks.store'), [
             'codigo' => 'EDU-2026',
-            'procedure_type' => 'technical_opinion',
+            'procedure_type' => 'addition',
             'subject' => '1234567890',
             'official_name' => 'Funcionario de prueba',
             'email' => 'funcionario@example.com',
@@ -404,6 +453,7 @@ class BankRequestTest extends TestCase
         ])->assertRedirectToRoute('banks.create');
 
         $solicitud = BankRequest::sole();
+        $solicitud->update(['procedure_type' => 'technical_opinion']);
         $revisor = User::factory()->create(['role' => UserRole::BankReviewer]);
         $revisor->dependencias()->attach($dependencia);
         app(RadicacionBanco::class)->cambiarEstado($solicitud, BankRequestStatus::Devuelto, $revisor, 'Falta la firma del secretario.');
@@ -534,7 +584,8 @@ class BankRequestTest extends TestCase
         $this->dependencia();
         $this->post(route('banks.store'), [
             'codigo' => 'EDU-2026', 'procedure_type' => $procedure,
-            ...($procedure === 'project_registration' ? ['budget_mode' => 'without_budget', 'documents' => $this->documentosProyecto()] : []),
+            ...($procedure === 'technical_opinion' ? ['documents' => $this->documentosProyecto(concepto: true)] : []),
+            ...(in_array($procedure, ['project_registration', 'budget_certificate'], true) ? ['budget_mode' => 'without_budget', 'documents' => $this->documentosProyecto()] : []),
             'contract_type' => $type, 'contract_reference' => $reference,
             'subject' => '1234567890', 'official_name' => 'Prueba', 'email' => 'prueba@example.com',
             'bank_file' => UploadedFile::fake()->create('banco.pdf', 10, 'application/pdf'),

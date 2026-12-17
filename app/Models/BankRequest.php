@@ -71,13 +71,14 @@ class BankRequest extends Model
     /** @return list<BankRequestFile> */
     public function documentosProyecto(): array
     {
-        if (! $this->budget_mode) {
+        $tipos = BankRequestFileKind::documentosPorTramite($this->procedure_type);
+        if (! $tipos) {
             return [];
         }
 
         $archivos = $this->files->sortByDesc('version')->unique('kind')->keyBy(fn (BankRequestFile $archivo): string => $archivo->kind->value);
 
-        return collect(BankRequestFileKind::documentosProyecto())
+        return collect($tipos)
             ->map(fn (BankRequestFileKind $tipo): ?BankRequestFile => $archivos->get($tipo->value))
             ->filter()->values()->all();
     }

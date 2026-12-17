@@ -231,7 +231,7 @@ class BankReceivingHoursTest extends TestCase
     private function payload(): array
     {
         return [
-            'codigo' => 'EDU-2027', 'procedure_type' => 'technical_opinion', 'subject' => '00123456789',
+            'codigo' => 'EDU-2027', 'procedure_type' => 'addition', 'subject' => '00123456789',
             'official_name' => 'Enlace de prueba', 'email' => 'enlace@example.test',
             'bank_file' => UploadedFile::fake()->createWithContent('banco.pdf', "%PDF-1.4\nPrueba\n%%EOF"),
         ];

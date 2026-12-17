@@ -475,13 +475,33 @@ html.dark .banco-estado-aceptado { background: #e8f5ee; color: #22634d; }
 .pdf-text summary { cursor: pointer; }
 .pdf-text [data-pdf-text] { white-space: pre-wrap; overflow-wrap: anywhere; }
 .banco-decisiones { display: flex; flex-wrap: wrap; gap: 0.6rem; }
-.banco-decisiones button {
+.banco-enlaces-externos {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.6rem;
+    margin-inline-start: auto;
+}
+.banco-decisiones button,
+.banco-enlaces-externos a {
     border: 1px solid transparent;
     border-radius: 24px;
     padding: 0.6rem 1.1rem;
     font-weight: 700;
     cursor: pointer;
 }
+.banco-enlaces-externos a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    text-decoration: none;
+    background: #dbeeff;
+    border-color: #80baf1;
+    color: #124b87;
+    box-shadow: 0 3px 8px rgb(22 93 165 / 20%);
+}
+.banco-enlaces-externos a:hover { background: #c5e4ff; }
 .banco-decisiones button.es-proceso { background: #fff4d6; border-color: #e6c36a; color: #8a5a00; }
 .banco-decisiones button.es-aceptar { background: #e8f5ee; border-color: #7dbe8d; color: #22634d; }
 .banco-decisiones button.es-devolver { background: #fdecec; border-color: #e7a3ac; color: #a81828; }

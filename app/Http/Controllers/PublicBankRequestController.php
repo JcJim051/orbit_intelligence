@@ -82,7 +82,7 @@ class PublicBankRequestController extends Controller
             $subject,
             $request->validated('official_name'),
             $request->validated('email'),
-            $request->validated('documents.justificacion') ?? $request->validated('bank_file'),
+            $request->validated('documents.recursos') ?? $request->validated('documents.justificacion') ?? $request->validated('bank_file'),
             $request->validated('annex_file'),
             $request->validated('procedure_type'),
             $request->validated('contract_type'),
@@ -235,7 +235,7 @@ class PublicBankRequestController extends Controller
 
         $this->radicacion->corregir(
             $solicitud,
-            $request->validated('documents.justificacion') ?? $request->validated('bank_file'),
+            $request->validated('documents.recursos') ?? $request->validated('documents.justificacion') ?? $request->validated('bank_file'),
             $request->validated('annex_file'),
             $request->validated('documents', []),
         );
@@ -299,6 +299,7 @@ class PublicBankRequestController extends Controller
             'procedure_type' => config('bank_requests.procedure_types')[$solicitud->procedure_type] ?? 'No registrado',
             'budget_mode' => config('bank_requests.budget_modes')[$solicitud->budget_mode] ?? null,
             'documents' => $solicitud->documentosProyecto(),
+            'technical_opinion' => $solicitud->procedure_type === 'technical_opinion',
             'filename' => $formato->original_filename ?? $solicitud->original_filename,
             'annex_filename' => $anexo?->original_filename,
             'file_size' => round(($formato->file_size ?? $solicitud->file_size) / 1024 / 1024, 2),

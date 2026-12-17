@@ -40,7 +40,7 @@ class StoreBankRequest extends FormRequest
             'official_name' => ['required', 'string', 'max:150'],
             'email' => ['required', 'email', 'max:254'],
             'budget_mode' => ['exclude_unless:procedure_type,project_registration', 'required', 'string', Rule::in(array_keys(config('bank_requests.budget_modes')))],
-            ...BankDocumentRules::documentos($this->input('procedure_type') === 'project_registration'),
+            ...BankDocumentRules::documentos(is_string($this->input('procedure_type')) ? $this->input('procedure_type') : null),
         ];
     }
 
