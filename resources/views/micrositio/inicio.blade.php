@@ -2,23 +2,53 @@
 
 @section('contenido')
     <x-micrositio.hero :hero="$contenido['hero']" :contadores="$contenido['contadores']" :mapa="$contenido['mapa']" :preview="$contenido['preview']" />
-    <div class="wrap cifras">
-        @forelse ($contenido['cifras'] as $cifra)
-            <article class="card cifra">
-                <b>{{ $cifra['valor'] }}</b>
-                <p>{{ $cifra['descripcion'] }}</p>
-                <small>Fuente: {{ $cifra['fuente'] }}</small>
-                <small>Fecha de corte: {{ $cifra['corte'] }}</small>
-                @if ($cifra['es_ejemplo'])
-                    <span class="badge-ej">dato de ejemplo</span>
-                @else
-                    <span class="badge-real">dato real</span>
-                @endif
-            </article>
-        @empty
-            <p>Esta sección aún no se publica.</p>
-        @endforelse
-    </div>
+    @if (count($contenido['minibanners']) > 0)
+        @php($columnas = in_array(count($contenido['minibanners']), [4, 8], true) ? 4 : 2)
+        <div class="wrap minibanners-zona">
+            <ul class="minibanners" data-columnas="{{ $columnas }}">
+                @foreach ($contenido['minibanners'] as $banner)
+                    <li>
+                        <a class="minibanner {{ $banner['imagen'] ? 'con-foto' : 'sin-foto' }}" href="{{ $banner['url'] }}" style="--bn-color: {{ $banner['color'] }}" @if ($banner['nueva_pestana']) target="_blank" rel="noopener noreferrer" @endif>
+                            @if ($banner['imagen'])
+                                <img class="minibanner-foto" src="{{ $banner['imagen'] }}" alt="">
+                                <span class="minibanner-velo" aria-hidden="true"></span>
+                            @endif
+                            <span class="minibanner-cuerpo">
+                                <span class="minibanner-circulo">
+                                    @if ($banner['icono_url'])
+                                        <img src="{{ $banner['icono_url'] }}" alt="">
+                                    @elseif ($banner['icono'])
+                                        <x-micrositio.icono-linea :nombre="$banner['icono']" />
+                                    @endif
+                                </span>
+                                <span class="minibanner-titulo">{{ $banner['titulo'] }}</span>
+                            </span>
+                        </a>
+                        @if ($banner['credito'])
+                            <p class="minibanner-credito">{{ $banner['credito'] }}</p>
+                        @endif
+                    </li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+    @if (count($contenido['cifras']) > 0)
+        <div class="wrap cifras">
+            @foreach ($contenido['cifras'] as $cifra)
+                <article class="card cifra">
+                    <b>{{ $cifra['valor'] }}</b>
+                    <p>{{ $cifra['descripcion'] }}</p>
+                    <small>Fuente: {{ $cifra['fuente'] }}</small>
+                    <small>Fecha de corte: {{ $cifra['corte'] }}</small>
+                    @if ($cifra['es_ejemplo'])
+                        <span class="badge-ej">dato de ejemplo</span>
+                    @else
+                        <span class="badge-real">dato real</span>
+                    @endif
+                </article>
+            @endforeach
+        </div>
+    @endif
     <section>
         <div class="wrap">
 
@@ -40,9 +70,9 @@
                                     @foreach ($publicaciones as $publicacion)
                                         @php($indicador = $publicacion->publicable)
                                         <article class="card ind">
-                                            @if($publicacion->imageUrl())<img src="{{ $publicacion->imageUrl() }}" alt="Imagen alusiva de {{ $publicacion->etiqueta ?: $indicador->etiqueta() }}" loading="lazy" style="width:100%;height:180px;object-fit:cover;border-radius:12px;margin-bottom:18px">@endif
+                                            @if($publicacion->imageUrl())<img src="{{ $publicacion->imageUrl() }}" alt="Imagen alusiva de {{ str_replace([' — ', ' – '], ': ', $publicacion->etiqueta ?: $indicador->etiqueta()) }}" loading="lazy" style="width:100%;height:180px;object-fit:cover;border-radius:12px;margin-bottom:18px">@endif
                                             <span class="badge-real">Destacado</span>
-                                            <h3>{{ $publicacion->etiqueta ?: $indicador->etiqueta() }}</h3>
+                                            <h3>{{ str_replace([' — ', ' – '], ': ', $publicacion->etiqueta ?: $indicador->etiqueta()) }}</h3>
                                             <p>{{ $publicacion->descripcion_publica ?: ($indicador->descripcion ?? $indicador->definicion ?? 'Consulte la ficha institucional del indicador.') }}</p>
                                             <a class="btn out" href="{{ route('micrositio.siid.show', $publicacion) }}">Consultar indicador</a>
                                         </article>

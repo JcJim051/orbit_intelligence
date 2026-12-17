@@ -52,13 +52,14 @@ class ImportadorPasiva
         }
 
         $dependenciaForzada = $this->dependenciaForzada($entidad);
+        $permitirSinFuente = (bool) ($entidad['permitir_sin_fuente'] ?? false);
         $filas = $this->lector->leer((string) $archivo->getRealPath(), $extension);
         $disk = (string) config('reporte_sectorial.disk');
         $sha256 = hash_file('sha256', (string) $archivo->getRealPath());
         $path = $archivo->store('reporte-sectorial/pasivas/'.$seguimiento->id, $disk);
 
         try {
-            return DB::transaction(function () use ($seguimiento, $archivo, $usuario, $filas, $disk, $sha256, $path, $entidadOrigen, $dependenciaForzada): PasivaCarga {
+            return DB::transaction(function () use ($seguimiento, $archivo, $usuario, $filas, $disk, $sha256, $path, $entidadOrigen, $dependenciaForzada, $permitirSinFuente): PasivaCarga {
                 $anteriores = PasivaCarga::query()
                     ->where('seguimiento_id', $seguimiento->id)
                     ->where('entidad_origen', $entidadOrigen)
@@ -83,7 +84,7 @@ class ImportadorPasiva
                     'uploaded_by' => $usuario->id,
                 ]);
 
-                $resumen = $this->guardarLineas($seguimiento, $carga, $filas, $dependenciaForzada);
+                $resumen = $this->guardarLineas($seguimiento, $carga, $filas, $dependenciaForzada, $permitirSinFuente);
                 $carga->update($resumen);
 
                 $this->validarConflictosEntreDescentralizadas($seguimiento, $carga);
@@ -110,8 +111,13 @@ class ImportadorPasiva
      * @param  list<array{fila: int, valores: array<string, mixed>}>  $filas
      * @return array{lineas_total: int, lineas_inversion: int, lineas_pendientes: int}
      */
-    private function guardarLineas(Seguimiento $seguimiento, PasivaCarga $carga, array $filas, ?Dependencia $dependenciaForzada): array
-    {
+    private function guardarLineas(
+        Seguimiento $seguimiento,
+        PasivaCarga $carga,
+        array $filas,
+        ?Dependencia $dependenciaForzada,
+        bool $permitirSinFuente,
+    ): array {
         $resolver = new ResolverDependenciaPasiva;
         $fuentes = FuenteFinanciacion::query()->pluck('id', 'codigo')->mapWithKeys(fn (int $id, string $codigo): array => [mb_strtoupper($codigo) => $id]);
         $proyectos = [];
@@ -139,16 +145,66 @@ class ImportadorPasiva
                 $proyectoActual = null;
             }
 
-            if ($esInversion && $segmentos === 6 && $codigoFuente === null) {
+            $bpinDetectado = $this->bpin($concepto);
+
+            if ($esInversion && $codigoFuente === null && ($segmentos === 6 || $bpinDetectado !== null)) {
                 $proyectoActual = [
-                    'bpin' => $this->bpin($concepto),
+                    'bpin' => $bpinDetectado,
                     'nombre' => $this->nombreProyecto($concepto),
                     'concepto' => $concepto,
+                    'linea_sin_fuente' => null,
                 ];
+
+                if ($permitirSinFuente && $bpinDetectado !== null) {
+                    $proyectoId = $proyectos[$bpinDetectado] ??= $this->proyecto($bpinDetectado, $proyectoActual['nombre']);
+                    $dependenciaId = $dependenciaForzada?->id ?? $resolver->resolver($identificacion, $concepto, $seguimiento->vigencia);
+                    $motivos = ['sin_fuente'];
+
+                    if ($dependenciaId === null) {
+                        $motivos[] = 'sin_dependencia';
+                    } else {
+                        $this->vincularProyectoDependencia($proyectoId, $dependenciaId);
+                    }
+
+                    $lineas[] = [
+                        'pasiva_carga_id' => $carga->id,
+                        'seguimiento_id' => $seguimiento->id,
+                        'fila' => $fila['fila'],
+                        'identificacion_presupuestal' => $identificacion,
+                        'unidad_pct' => $partes['unidad'],
+                        'rubro' => $rubro,
+                        'codigo_fuente' => null,
+                        'concepto' => $concepto,
+                        'bpin' => $bpinDetectado,
+                        'nombre_proyecto' => $proyectoActual['nombre'],
+                        'es_inversion' => true,
+                        'fuente_financiacion_id' => null,
+                        'dependencia_id' => $dependenciaId,
+                        'proyecto_id' => $proyectoId,
+                        'techo_id' => null,
+                        'apropiacion_inicial' => LectorPasiva::numero($fila['valores']['apropiacion_inicial'] ?? null),
+                        'modificaciones' => LectorPasiva::numero($fila['valores']['modificaciones'] ?? null),
+                        'apropiacion_definitiva' => LectorPasiva::numero($fila['valores']['apropiacion_definitiva'] ?? null),
+                        'cdp' => LectorPasiva::numero($fila['valores']['cdp'] ?? null),
+                        'compromisos' => LectorPasiva::numero($fila['valores']['compromisos'] ?? null),
+                        'obligaciones' => LectorPasiva::numero($fila['valores']['obligaciones'] ?? null),
+                        'pagos' => LectorPasiva::numero($fila['valores']['pagos'] ?? null),
+                        'estado_revision' => EstadoRevisionPasiva::Pendiente->value,
+                        'motivos_revision' => json_encode($motivos),
+                        'created_at' => $ahora,
+                        'updated_at' => $ahora,
+                    ];
+                    $proyectoActual['linea_sin_fuente'] = array_key_last($lineas);
+                }
             }
 
             if ($codigoFuente === null) {
                 continue;
+            }
+
+            if (($proyectoActual['linea_sin_fuente'] ?? null) !== null) {
+                unset($lineas[$proyectoActual['linea_sin_fuente']]);
+                $proyectoActual['linea_sin_fuente'] = null;
             }
 
             $motivos = [];
@@ -329,5 +385,19 @@ class ImportadorPasiva
         $dependencias = $proyecto->dependencias()->pluck('dependencias.id');
 
         return $dependencias->count() === 1 ? (int) $dependencias->first() : null;
+    }
+
+    private function vincularProyectoDependencia(int $proyectoId, int $dependenciaId): void
+    {
+        $proyecto = Proyecto::sinFiltroSectorial()->find($proyectoId);
+
+        if ($proyecto === null || $proyecto->dependencias()->whereKey($dependenciaId)->exists()) {
+            return;
+        }
+
+        $proyecto->dependencias()->attach($dependenciaId, [
+            'es_responsable_principal' => ! $proyecto->dependencias()->wherePivot('es_responsable_principal', true)->exists(),
+            'origen' => 'pasiva',
+        ]);
     }
 }

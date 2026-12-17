@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * Techo por seguimiento × proyecto × fuente × dependencia, derivado de la pasiva vigente.
@@ -15,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Techo extends Model
 {
-    use PerteneceADependencia, SeCongelaAlCerrarSeguimiento;
+    use PerteneceADependencia, SeCongelaAlCerrarSeguimiento, SoftDeletes;
 
     protected $table = 'techos';
 

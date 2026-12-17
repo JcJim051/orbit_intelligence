@@ -11,6 +11,11 @@
         $total = $valida ? $fin - $inicio + 1 : 0;
         $transcurridos = $valida ? max(0, min($total, $actual - $inicio + 1)) : 0;
         $estado = ! $valida ? 'Sin vigencia registrada' : ($actual < $inicio ? 'Próxima' : ($actual > $fin ? 'Finalizada' : 'Vigente'));
+        $estado = match ($politica['estado_ciclo'] ?? 'adoptada') {
+            'expirada' => 'Expirada',
+            'en_formulacion' => 'En formulación',
+            default => $estado,
+        };
         return [
             'sector' => $politica['sector'] ?? 'Políticas departamentales',
             'fecha' => $politica['fecha_adopcion'] ?? 'No registrada',
@@ -81,6 +86,11 @@
                 </a>
             @endforeach
         </nav>
+        <nav class="policy-pagination" aria-label="Páginas del listado de políticas" data-policy-pagination hidden>
+            <button type="button" data-policy-previous aria-label="Página anterior de políticas">Anterior</button>
+            <span data-policy-page role="status" aria-live="polite"></span>
+            <button type="button" data-policy-next aria-label="Página siguiente de políticas">Siguiente</button>
+        </nav>
         <p data-policy-empty hidden>No hay coincidencias. Cambia los filtros o prueba con otro nombre.</p>
         <details class="policy-about">
             <summary>¿Qué son las políticas públicas?</summary>
@@ -105,7 +115,7 @@
                         <p>{{ $seleccionada['objetivo'] }}</p>
                     </section>
                 @else
-                    <p class="policy-description">{{ $seleccionada['descripcion'] }}</p>
+                    <p class="policy-description">{{ filled($seleccionada['descripcion'] ?? null) ? $seleccionada['descripcion'] : 'Descripción pendiente de completar.' }}</p>
                 @endif
                 <dl class="policy-metadata">
                     <div><dt>Norma de adopción</dt><dd>{{ $seleccionada['ordenanza'] ?: 'No registrada' }}</dd></div>
@@ -116,9 +126,9 @@
             <section class="policy-validity" aria-labelledby="policy-validity-heading">
                 <h2 id="policy-validity-heading">Vigencia</h2>
                 @if ($datos['valida'])
-                    <div class="policy-years"><strong>{{ $datos['inicio'] }} – {{ $datos['fin'] }}</strong><span>{{ $datos['total'] }} años de vigencia</span></div>
+                    <div class="policy-years"><strong>{{ $datos['inicio'] }} a {{ $datos['fin'] }}</strong><span>{{ $datos['total'] }} años de vigencia</span></div>
                     <div class="policy-timeline">
-                        <p>Hoy · {{ now()->year }}</p>
+                        <p>Hoy: {{ now()->year }}</p>
                         <div class="policy-progress" role="progressbar" aria-label="Tiempo de vigencia transcurrido" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $datos['porcentaje'] }}" aria-valuetext="{{ $datos['transcurridos'] }} de {{ $datos['total'] }} periodos anuales">
                             <span style="width: {{ $datos['porcentaje'] }}%"></span>
                         </div>
@@ -128,7 +138,7 @@
                             @endforeach
                         </div>
                     </div>
-                    <p class="policy-time-caption">{{ $datos['transcurridos'] }} de {{ $datos['total'] }} periodos anuales · {{ $datos['porcentaje'] }} % de la vigencia transcurrida · {{ max(0, $datos['fin'] - now()->year) }} años restantes.</p>
+                    <p class="policy-time-caption">{{ $datos['transcurridos'] }} de {{ $datos['total'] }} periodos anuales. {{ $datos['porcentaje'] }} % de la vigencia transcurrida. {{ max(0, $datos['fin'] - now()->year) }} años restantes.</p>
                     <p class="policy-time-note">Cálculo por años calendario; no representa el avance de ejecución de la política.</p>
                 @else
                     <p>{{ $seleccionada['vigencia'] ?: 'La vigencia aún no está registrada.' }}</p>

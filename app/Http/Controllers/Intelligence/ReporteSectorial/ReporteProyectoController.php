@@ -384,7 +384,17 @@ class ReporteProyectoController extends Controller
                         'codigo' => $cambio->created_at?->format('d/m/Y H:i'),
                         'nombre' => $cambio->origen->label().': '.$cambio->motivo,
                         'extra' => [
-                            ['label' => 'Valor', 'valor' => $pesos($cambio->valor_anterior).' → '.$pesos($cambio->valor_nuevo)],
+                            ['label' => 'Asignado', 'valor' => $pesos($cambio->valor_anterior).' → '.$pesos($cambio->valor_nuevo)],
+                            ['label' => 'Comprometido', 'valor' => $cambio->comprometido_nuevo === null
+                                ? 'No registrado históricamente'
+                                : ($cambio->comprometido_anterior === null
+                                    ? 'Anterior no registrado → '.$pesos($cambio->comprometido_nuevo)
+                                    : $pesos($cambio->comprometido_anterior).' → '.$pesos($cambio->comprometido_nuevo))],
+                            ['label' => 'Obligado', 'valor' => $cambio->obligado_nuevo === null
+                                ? 'No registrado históricamente'
+                                : ($cambio->obligado_anterior === null
+                                    ? 'Anterior no registrado → '.$pesos($cambio->obligado_nuevo)
+                                    : $pesos($cambio->obligado_anterior).' → '.$pesos($cambio->obligado_nuevo))],
                             ['label' => 'Usuario', 'valor' => $cambio->usuario?->name ?? 'Proceso de carga'],
                         ],
                     ])->values()->all(),

@@ -34,6 +34,15 @@ class TechoController extends Controller
             'seguimiento' => $seguimiento,
             'dependencia' => $dependencia,
             'proyecto' => $proyecto,
+            'techosActuales' => Techo::query()
+                ->withoutGlobalScopes()
+                ->whereNull('deleted_at')
+                ->where('seguimiento_id', $seguimiento->id)
+                ->where('proyecto_id', $proyecto->id)
+                ->where('dependencia_id', $dependencia->id)
+                ->with(['fuente', 'historial.usuario'])
+                ->orderBy('fuente_financiacion_id')
+                ->get(),
             'fuentes' => FuenteFinanciacion::query()
                 ->where('activo', true)
                 ->whereNotIn('id', $fuentesUsadas)
@@ -110,6 +119,39 @@ class TechoController extends Controller
         );
 
         return back()->with('status', 'Techo ajustado y registrado en el historial.');
+    }
+
+    public function destroy(Request $request, Techo $techo, CalculadoraTechos $calculadora): RedirectResponse
+    {
+        $this->authorize('retirar', $techo);
+
+        $datos = $request->validate([
+            'motivo' => ['required', 'string', 'min:10', 'max:2000'],
+        ]);
+
+        $seguimientoId = $techo->seguimiento_id;
+        $proyectoId = $techo->proyecto_id;
+        $dependenciaId = $techo->dependencia_id;
+        $calculadora->retirar($techo, $datos['motivo'], $request->user());
+
+        $quedanFuentes = Techo::query()
+            ->withoutGlobalScopes()
+            ->whereNull('deleted_at')
+            ->where('seguimiento_id', $seguimientoId)
+            ->where('proyecto_id', $proyectoId)
+            ->where('dependencia_id', $dependenciaId)
+            ->exists();
+
+        if ($quedanFuentes) {
+            return redirect()->route('intelligence.reporte-mensual.techos.create-manual', [$seguimientoId, $dependenciaId, $proyectoId])
+                ->with('status', 'Fuente retirada. El cambio quedó registrado en el historial.');
+        }
+
+        return redirect(Workspace::getUrl([
+            'workspace' => 'seguimiento-dependencia-reportar',
+            'record' => $dependenciaId,
+            'seguimiento' => $seguimientoId,
+        ]))->with('status', 'Se retiró la última fuente del proyecto. Puede crear una nueva desde este listado.');
     }
 
     private function asegurarProyectoDeDependencia(Dependencia $dependencia, Proyecto $proyecto): void

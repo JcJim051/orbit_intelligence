@@ -19,7 +19,7 @@ class TerritorialPublicSeries
      *     desagregacion_tipo: string,
      *     desagregacion_valor: string,
      *     predeterminada: bool,
-     *     puntos: array<int, array{periodo: string, periodo_inicio: ?string, periodo_fin: ?string, fecha_corte: ?string, valor: float, preliminar: bool}>
+     *     puntos: array<int, array{periodo: string, periodo_inicio: ?string, periodo_fin: ?string, fecha_corte: ?string, valor: float, preliminar: bool, observacion: ?string}>
      * }>
      */
     public function build(IndicadorTerritorial $indicator): array
@@ -33,7 +33,7 @@ class TerritorialPublicSeries
             ->get([
                 'id', 'indicador_territorial_id', 'territorio_codigo', 'desagregacion_tipo',
                 'desagregacion_valor', 'periodo', 'periodo_inicio', 'periodo_fin', 'fecha_corte',
-                'valor', 'es_preliminar',
+                'valor', 'es_preliminar', 'observacion',
             ]);
 
         $territories = collect(['50' => 'Meta']);
@@ -70,6 +70,7 @@ class TerritorialPublicSeries
                         'fecha_corte' => $datum->fecha_corte?->toDateString(),
                         'valor' => (float) $datum->valor,
                         'preliminar' => (bool) $datum->es_preliminar,
+                        'observacion' => filled($datum->observacion) ? $datum->observacion : null,
                     ])->values()->all(),
                 ];
             })

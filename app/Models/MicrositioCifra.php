@@ -23,11 +23,13 @@ class MicrositioCifra extends Model
         'fecha_corte',
         'es_ejemplo',
         'orden',
+        'activo',
     ];
 
     protected $attributes = [
         'origen' => 'manual',
         'criterio' => 'activos',
+        'activo' => true,
     ];
 
     /**
@@ -39,6 +41,7 @@ class MicrositioCifra extends Model
             'fecha_corte' => 'date',
             'es_ejemplo' => 'boolean',
             'orden' => 'integer',
+            'activo' => 'boolean',
         ];
     }
 
@@ -57,6 +60,7 @@ class MicrositioCifra extends Model
             'fecha_corte' => $this->fecha_corte?->toDateString(),
             'es_ejemplo' => (bool) $this->es_ejemplo,
             'orden' => (int) $this->orden,
+            'activo' => (bool) $this->activo,
         ];
     }
 }

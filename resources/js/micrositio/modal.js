@@ -13,6 +13,7 @@ export function abrirModal(html, despues) {
     if (!fondo.classList.contains('open')) {
         retorno = document.activeElement;
     }
+    dialogo.classList.remove('pe-modal-ancho');
     cuerpo.innerHTML = html;
     fondo.hidden = false;
     fondo.classList.add('open');
@@ -24,6 +25,7 @@ export function cerrarModal() {
     const fondo = document.getElementById('modal-micrositio');
     if (!fondo?.classList.contains('open')) return;
     fondo.classList.remove('open');
+    fondo.querySelector('.modal')?.classList.remove('pe-modal-ancho');
     fondo.hidden = true;
     document.getElementById('modal-cuerpo').innerHTML = '';
     if (retorno instanceof HTMLElement) {

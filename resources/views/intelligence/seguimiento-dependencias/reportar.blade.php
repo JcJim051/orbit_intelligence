@@ -350,11 +350,16 @@
                                 <p class="text-xs text-slate-500">Obligado {{ $money($fila['obligado']) }}</p>
                             </td>
                             <td class="px-4 py-4 align-top" data-label="Acción">
-                                @if($fila['url_reporte'])
-                                    <a class="btn-primary w-full max-w-full whitespace-normal text-center leading-tight" href="{{ $fila['url_reporte'] }}">Abrir reporte</a>
-                                @else
-                                    <span class="text-xs font-semibold text-amber-700">Requiere un techo para habilitar el reporte.</span>
-                                @endif
+                                <div class="flex flex-col gap-1.5">
+                                    @if($fila['url_reporte'])
+                                        <a class="btn-primary w-full max-w-full whitespace-normal text-center leading-tight" href="{{ $fila['url_reporte'] }}">Abrir reporte</a>
+                                        @can('crearManual', [App\Models\Techo::class, $seguimiento, $dependencia])
+                                            <a class="btn-small w-full text-center" href="{{ route('intelligence.reporte-mensual.techos.create-manual', [$seguimiento, $dependencia, $proyecto]) }}">Administrar fuentes</a>
+                                        @endcan
+                                    @else
+                                        <span class="text-xs font-semibold text-amber-700">Requiere un techo para habilitar el reporte.</span>
+                                    @endif
+                                </div>
                             </td>
                         </tr>
                     @empty

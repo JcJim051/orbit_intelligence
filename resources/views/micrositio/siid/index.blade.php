@@ -58,7 +58,7 @@
                                 @endif
                             </span>
                             @if($publicacion->destacado)<span class="badge-real">Destacado</span>@endif
-                            <h2>{{ $publicacion->etiqueta ?: $indicador->etiqueta() }}</h2>
+                            <h2>{{ str_replace([' — ', ' – '], ': ', $publicacion->etiqueta ?: $indicador->etiqueta()) }}</h2>
                             <p>{{ $publicacion->descripcion_publica ?: ($indicador->descripcion ?? $indicador->definicion ?? 'Consulte la ficha institucional del indicador.') }}</p>
                             <a class="btn out" href="{{ route('micrositio.siid.show', $publicacion) }}">Consultar indicador</a>
                         </article>

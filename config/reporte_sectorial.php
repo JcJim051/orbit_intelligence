@@ -37,9 +37,22 @@ return [
                 'label' => 'Agencia para la Infraestructura del Meta · AIM',
                 'dependencia_codigo' => 'AIM',
             ],
+            'casa-cultura' => [
+                'label' => 'Casa de la Cultura Jorge Eliécer Gaitán',
+                'dependencia_codigo' => 'CASA CULTURA',
+                'permitir_sin_fuente' => true,
+            ],
             'idermeta' => [
                 'label' => 'Instituto de Deporte y Recreación del Meta · IDERMETA',
                 'dependencia_codigo' => 'IDERMETA',
+            ],
+            'instituto-cultura' => [
+                'label' => 'Instituto de Cultura del Meta',
+                'dependencia_codigo' => 'INST. CULTURA',
+            ],
+            'transito-transporte' => [
+                'label' => 'Instituto Departamental de Tránsito y Transporte del Meta',
+                'dependencia_codigo' => 'TRANSITO',
             ],
             'turismo' => [
                 'label' => 'Instituto de Turismo del Meta',
@@ -47,12 +60,12 @@ return [
             ],
         ],
         'columnas' => [
-            'identificacion' => ['IDENTIFICACION PRESUPUESTAL', 'IDENTIFICACION', 'RUBRO PRESUPUESTAL', 'COD CTA', 'CODIGO'],
+            'identificacion' => ['IDENTIFICACION PRESUPUESTAL', 'IDENTIFICACION', 'RUBRO PRESUPUESTAL', 'RUBRO', 'COD CTA', 'CODIGO'],
             'fuente_separada' => ['REC', 'RECURSO', 'FUENTE', 'FUENTE INT'],
             'concepto' => ['CONCEPTO', 'DESCRIPCION', 'NOMRE', 'NOMBRE', 'DENOMINACION DEL RUBRO PRESUPUESTAL'],
             'apropiacion_inicial' => ['INICIAL', 'APROPIACION INICIAL', 'PPTO INI'],
             'modificaciones' => ['MODIFICACIONES'],
-            'apropiacion_definitiva' => ['DEFINITIVA', 'DEFINITIVO', 'APROPIACION DEFINITIVA'],
+            'apropiacion_definitiva' => ['DEFINITIVA', 'DEFINITIVO', 'APROPIACION DEFINITIVA', 'APROPIACION VIGENTE'],
             'cdp' => ['CERTIFICADOS', 'CDP', 'CDP EXPEDIDOS', 'VALOR CDP NETO'],
             'compromisos' => ['COMPROMISOS', 'COMPROMISOS TOTALES', 'ACUMULADO COMPROMISOS', 'RP', 'REGISTROS'],
             'obligaciones' => ['OBLIGACIONES', 'OBLIGACIONES TOTALES', 'ACUMULADO OBLIGACIONES'],

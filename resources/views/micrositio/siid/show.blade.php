@@ -15,7 +15,7 @@
             <div class="indicator-hero-grid {{ $imagenUrl ? 'has-image' : '' }}">
                 <div style="max-width:900px">
                     <p class="tipo">{{ $indicador instanceof \App\Models\SiidIndicador ? ($indicador->eje?->nombre ?? 'Indicador SIID') : 'Indicador territorial' }}</p>
-                    <h1 style="margin-top:8px">{{ $publicacion->etiqueta ?: $indicador->etiqueta() }}</h1>
+                    <h1 style="margin-top:8px">{{ str_replace([' — ', ' – '], ': ', $publicacion->etiqueta ?: $indicador->etiqueta()) }}</h1>
                     @if($descripcionPublica)<p style="font-size:1.05rem;line-height:1.7;color:var(--muted);margin-top:16px">{{ $descripcionPublica }}</p>@endif
                     @if($publicacion->destacado || $indicador instanceof \App\Models\IndicadorTerritorial || ($indicador instanceof \App\Models\SiidIndicador && ($indicador->es_icet || $indicador->es_pet)))
                         <p style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">
@@ -26,7 +26,7 @@
                         </p>
                     @endif
                 </div>
-                @if($imagenUrl)<img src="{{ $imagenUrl }}" alt="Imagen representativa de {{ $publicacion->etiqueta ?: $indicador->etiqueta() }}" style="width:100%;max-height:300px;object-fit:cover;border-radius:18px" loading="eager">@endif
+                @if($imagenUrl)<img src="{{ $imagenUrl }}" alt="Imagen representativa de {{ str_replace([' — ', ' – '], ': ', $publicacion->etiqueta ?: $indicador->etiqueta()) }}" style="width:100%;max-height:300px;object-fit:cover;border-radius:18px" loading="eager">@endif
             </div>
 
             <div class="grid" style="margin-top:30px">

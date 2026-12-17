@@ -49,6 +49,39 @@ test('el inicio muestra el hero claro con contadores y conserva las cifras presu
         ->assertDontSee('class="hero"', false);
 });
 
+test('las cifras de presupuesto no salen hasta reactivarlas y publicar', function () {
+    foreach ([
+        ['$3,95 billones', 'Presupuesto definitivo de inversión y funcionamiento (pasiva)'],
+        ['33,0 %', 'Pagado sobre definitivo ($1,30 billones)'],
+        ['56,7 %', 'Participación del SGR en el definitivo ($2,24 billones)'],
+        ['15,3 %', 'Participación del SGP en el definitivo ($603 mil millones)'],
+    ] as [$valor, $descripcion]) {
+        MicrositioCifra::factory()->create([
+            'valor' => $valor,
+            'origen' => 'manual',
+            'descripcion' => $descripcion,
+            'fuente' => 'Ejecución presupuestal',
+            'fecha_corte' => '2026-08-31',
+            'es_ejemplo' => false,
+            'activo' => false,
+        ]);
+    }
+
+    app(PublicadorMicrositio::class)->publicar('cifras');
+
+    $this->get(route('micrositio.inicio'))
+        ->assertOk()
+        ->assertDontSee('$3,95 billones')
+        ->assertDontSee('56,7 %')
+        ->assertDontSee('Participación del SGP')
+        ->assertSee('Indicadores destacados por área temática');
+
+    MicrositioCifra::query()->where('valor', '$3,95 billones')->update(['activo' => true]);
+    app(PublicadorMicrositio::class)->publicar('cifras');
+
+    $this->get(route('micrositio.inicio'))->assertOk()->assertSee('$3,95 billones');
+});
+
 test('publicar el hero reemplaza el antetítulo, la frase y las píldoras', function () {
     MicrositioHero::query()->create([
         'eyebrow' => 'Antetítulo editado',

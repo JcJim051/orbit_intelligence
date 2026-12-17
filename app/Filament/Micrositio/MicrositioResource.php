@@ -86,7 +86,19 @@ abstract class MicrositioResource extends Resource
                 ->modalDescription('El sitio público pasará a mostrar el borrador actual de esta sección.')
                 ->authorize(fn (): bool => auth()->user()?->can('publish', static::getModel()) ?? false)
                 ->action(function (): void {
-                    app(PublicadorMicrositio::class)->publicar(static::seccion());
+                    try {
+                        static::antesDePublicar();
+                        app(PublicadorMicrositio::class)->publicar(static::seccion());
+                    } catch (ValidationException $exception) {
+                        Notification::make()
+                            ->title('No se publicó la sección')
+                            ->body(collect($exception->errors())->flatten()->implode(' '))
+                            ->danger()
+                            ->send();
+
+                        return;
+                    }
+
                     Notification::make()->title('Sección publicada en el micrositio.')->success()->send();
                 }),
             Action::make('exportar')
@@ -131,6 +143,8 @@ abstract class MicrositioResource extends Resource
                 }),
         ];
     }
+
+    public static function antesDePublicar(): void {}
 
     public static function puedeCrear(): bool
     {

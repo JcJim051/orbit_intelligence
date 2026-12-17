@@ -140,7 +140,7 @@ class SiidTerritorialPublicationTest extends TestCase
             'territorio_codigo' => '50',
             'desagregacion_tipo' => 'Total',
             'desagregacion_valor' => 'Total',
-            'observacion' => 'Observación interna reservada',
+            'observacion' => 'Observación pública del dato aprobado',
             'enlace_evidencia' => 'https://example.test/evidencia-privada',
         ]);
         IndicadorTerritorialDato::query()->create([
@@ -171,12 +171,12 @@ class SiidTerritorialPublicationTest extends TestCase
         $this->assertSame('Meta', $series[0]['territorio']);
         $this->assertCount(1, $series[0]['puntos']);
         $this->assertSame('2023', $series[0]['puntos'][0]['periodo']);
-        $this->assertStringNotContainsString('Observación interna reservada', $serialized);
+        $this->assertSame('Observación pública del dato aprobado', $series[0]['puntos'][0]['observacion']);
         $this->assertStringNotContainsString('evidencia-privada', $serialized);
         $this->assertStringNotContainsString('"periodo":"2024"', $serialized);
     }
 
-    public function test_public_territorial_view_renders_chart_and_table_without_internal_fields(): void
+    public function test_public_territorial_view_renders_tooltip_and_escapes_approved_observation(): void
     {
         $indicator = new IndicadorTerritorial([
             'codigo' => 'IT-PUBLICO-002',
@@ -197,6 +197,7 @@ class SiidTerritorialPublicationTest extends TestCase
                 'fecha_corte' => '2026-03-31',
                 'valor' => 76.4,
                 'preliminar' => false,
+                'observacion' => 'Atención <script>alert("x")</script>',
             ]],
         ]];
 
@@ -207,8 +208,11 @@ class SiidTerritorialPublicationTest extends TestCase
 
         $this->assertStringContainsString('Evolución del indicador', $html);
         $this->assertStringContainsString('data-territorial-chart', $html);
+        $this->assertStringContainsString('data-territorial-chart-tooltip', $html);
         $this->assertStringContainsString('Fecha de corte', $html);
-        $this->assertStringNotContainsString('observacion', $html);
+        $this->assertStringContainsString('observacion', $html);
+        $this->assertStringContainsString('\\u003Cscript\\u003E', $html);
+        $this->assertStringNotContainsString('<script>alert("x")</script>', $html);
         $this->assertStringNotContainsString('enlace_evidencia', $html);
     }
 
