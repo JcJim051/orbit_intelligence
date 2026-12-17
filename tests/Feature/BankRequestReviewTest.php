@@ -216,6 +216,7 @@ class BankRequestReviewTest extends TestCase
         Livewire::actingAs($revisor)->test(ViewBankRequest::class, ['record' => $solicitud->id])
             ->assertSee('El nombre de la persona debe corregirse.')
             ->callAction('iniciarCorreccion')->assertHasNoActionErrors()
+            ->assertDontSee('Ir a Geryco')->assertDontSee('Ir a FirmaSegura')
             ->callAction('enviarAFirma', data: $campoPdf('primera-revision.pdf'))->assertHasNoActionErrors();
         $anterior = $solicitud->archivoActual(BankRequestFileKind::VistoBueno);
         $this->assertSame(BankRequestStatus::EnFirma, $solicitud->refresh()->status);
@@ -229,6 +230,7 @@ class BankRequestReviewTest extends TestCase
         Livewire::actingAs($revisor)->test(ViewBankRequest::class, ['record' => $solicitud->id])
             ->assertSee('Falta ajustar la descripción del trámite.')
             ->callAction('iniciarCorreccion')->assertHasNoActionErrors()
+            ->assertDontSee('Ir a Geryco')->assertDontSee('Ir a FirmaSegura')
             ->callAction('enviarAFirma', data: $campoPdf('segunda-revision.pdf'))->assertHasNoActionErrors();
         $this->assertSame(2, $solicitud->archivoActual(BankRequestFileKind::VistoBueno)->version);
         $this->actingAs($revisor)->get($detalle)->assertSee('primera-revision.pdf')->assertSee('segunda-revision.pdf');
@@ -311,7 +313,11 @@ class BankRequestReviewTest extends TestCase
         $this->get($detalle)->assertNotFound();
 
         Livewire::actingAs($revisor)->test(ViewBankRequest::class, ['record' => $solicitud->id])
-            ->callAction('aceptar')->assertHasNoActionErrors();
+            ->assertDontSee('Ir a Geryco')->assertDontSee('Ir a FirmaSegura')
+            ->callAction('aceptar')->assertHasNoActionErrors()
+            ->assertSeeInOrder(['Dar visto bueno y enviar a firma', 'Ir a Geryco', 'Ir a FirmaSegura'])
+            ->assertSee('href="https://firmasegura.meta.gov.co/" target="_blank" rel="noopener noreferrer"', false)
+            ->assertSee('href="https://geryco.meta.gov.co/geryco/index.php" target="_blank" rel="noopener noreferrer"', false);
 
         $this->actingAs($gerente)->get($listaDependencia)->assertOk()->assertDontSee($solicitud->numero_seguimiento);
         $this->get($detalle)->assertNotFound();
@@ -325,6 +331,7 @@ class BankRequestReviewTest extends TestCase
             ])->assertHasNoActionErrors();
 
         $this->assertSame(BankRequestStatus::EnFirma, $solicitud->refresh()->status);
+        $this->get($detalle)->assertOk()->assertDontSee('Ir a Geryco')->assertDontSee('Ir a FirmaSegura');
         $borrador = $solicitud->archivoActual(BankRequestFileKind::VistoBueno);
         Storage::disk('local')->assertExists($borrador->file_path);
         $this->assertFalse(Gate::forUser($revisor)->allows('gestionarFirma', $solicitud));
@@ -335,6 +342,9 @@ class BankRequestReviewTest extends TestCase
 
         $this->get($download)->assertNotFound();
         Livewire::actingAs($gerente)->test(ViewBankRequest::class, ['record' => $solicitud->id])
+            ->assertDontSee('Ir a Geryco')
+            ->assertSeeInOrder(['Cargar certificado firmado', 'Ir a FirmaSegura'])
+            ->assertSee('href="https://firmasegura.meta.gov.co/" target="_blank" rel="noopener noreferrer"', false)
             ->assertSee('visto-bueno.pdf')
             ->assertSee('formato-corregido.pdf')
             ->assertSee('Sin anexo')
@@ -343,6 +353,7 @@ class BankRequestReviewTest extends TestCase
             ->callAction('cargarFirmado', data: [
                 'archivo' => UploadedFile::fake()->createWithContent('certificado-firmado.pdf', "%PDF-1.4\nCertificado firmado\n%%EOF"),
             ])->assertHasNoActionErrors()
+            ->assertDontSee('Ir a FirmaSegura')
             ->assertDontSee("mountAction('radicar')", false);
 
         $this->assertSame(BankRequestStatus::Radicado, $solicitud->refresh()->status);

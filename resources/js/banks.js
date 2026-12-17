@@ -138,13 +138,21 @@ function updateProcedureFields() {
     const modes = document.querySelector('#budget-modes');
     modes.hidden = !isProject;
     modes.querySelectorAll('input').forEach((input) => { input.disabled = !isProject; });
-    const showDocuments = isProject && Boolean(modes.querySelector(':checked'));
+    const isBudgetCertificate = procedureType.value === 'budget_certificate';
+    const isTechnicalOpinion = procedureType.value === 'technical_opinion';
+    const usesProjectDocuments = isProject || isBudgetCertificate || isTechnicalOpinion;
+    const showDocuments = isBudgetCertificate || isTechnicalOpinion || (isProject && Boolean(modes.querySelector(':checked')));
+    const documentGroup = isTechnicalOpinion ? 'technical_opinion' : 'project_registration';
+    document.querySelector('#project-file-guide strong').textContent = isTechnicalOpinion
+        ? 'Adjunte los cuatro documentos' : 'Adjunte los siete documentos';
     document.querySelectorAll('[data-standard-document], [data-project-document]').forEach((field) => {
-        field.hidden = field.hasAttribute('data-project-document') ? !showDocuments : isProject;
+        field.hidden = field.hasAttribute('data-project-document')
+            ? !showDocuments || field.dataset.projectDocument !== documentGroup
+            : usesProjectDocuments;
         field.querySelector('input').disabled = field.hidden;
     });
-    document.querySelector('#standard-file-guide').hidden = isProject;
-    document.querySelector('#project-file-guide').hidden = !isProject;
+    document.querySelector('#standard-file-guide').hidden = usesProjectDocuments;
+    document.querySelector('#project-file-guide').hidden = !usesProjectDocuments;
 
     const isBankCertificate = procedureType.value === 'bank_certificate';
     const hasCertificateOption = isBankCertificate && contractType.value !== '';

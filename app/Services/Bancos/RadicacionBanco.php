@@ -305,17 +305,18 @@ class RadicacionBanco
                     $usuario = null;
                 }
 
+                $principal = $documentos ? BankRequestFileKind::documentosPorTramite($solicitud->procedure_type)[0] : BankRequestFileKind::Formato;
                 $solicitud->files()->create([
                     'version' => $version,
-                    'kind' => $budgetMode ? BankRequestFileKind::Justificacion : BankRequestFileKind::Formato,
+                    'kind' => $principal,
                     'file_path' => $rutaFormato,
                     'original_filename' => $formato->getClientOriginalName(),
                     'file_mime_type' => $formato->getMimeType(),
                     'file_size' => $formato->getSize(),
                 ]);
 
-                unset($documentos[BankRequestFileKind::Justificacion->value]);
-                $adjuntos = $budgetMode ? $documentos : [BankRequestFileKind::Anexo->value => $anexo, BankRequestFileKind::PersonasCps->value => $personas];
+                unset($documentos[$principal->value]);
+                $adjuntos = $documentos ? $documentos : [BankRequestFileKind::Anexo->value => $anexo, BankRequestFileKind::PersonasCps->value => $personas];
                 foreach ($adjuntos as $tipo => $archivo) {
                     if (! $archivo instanceof UploadedFile) {
                         continue;

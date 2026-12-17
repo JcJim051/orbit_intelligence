@@ -100,7 +100,12 @@
                                     <p id="procedure-type-help" class="bank-procedure-help">{{ $procedureTypes[old('procedure_type')] ?? 'Seleccione el servicio que necesita solicitar.' }}</p>
                                     @error('procedure_type')<p class="field-error" id="procedure_type-error">{{ $message }}</p>@enderror
                                 </div>
-                                @php($isProject = old('procedure_type') === 'project_registration')
+                                @php
+                                    $isProject = old('procedure_type') === 'project_registration';
+                                    $isBudgetCertificate = old('procedure_type') === 'budget_certificate';
+                                    $isTechnicalOpinion = old('procedure_type') === 'technical_opinion';
+                                    $usesDocumentList = $isProject || $isBudgetCertificate || $isTechnicalOpinion;
+                                @endphp
                                 <div class="field full" id="budget-modes" role="radiogroup" aria-label="Modalidad presupuestal" @if (!$isProject) hidden @endif>
                                     @foreach (config('bank_requests.budget_modes') as $mode => $label)
                                         <label>
@@ -152,11 +157,12 @@
                                     <p id="email-help">Aquí recibirás las notificaciones de la solicitud y el número de seguimiento.</p>
                                     @error('email')<p class="field-error" id="email-error">{{ $message }}</p>@enderror
                                 </div>
-                                @include('banks.project-documents', ['visible' => $isProject && old('budget_mode')])
-                                <div class="field full" data-standard-document @if ($isProject) hidden @endif>
+                                @include('banks.project-documents', ['tramite' => 'project_registration', 'visible' => $isBudgetCertificate || ($isProject && old('budget_mode'))])
+                                @include('banks.project-documents', ['tramite' => 'technical_opinion', 'visible' => $isTechnicalOpinion])
+                                <div class="field full" data-standard-document @if ($usesDocumentList) hidden @endif>
                                     <label for="bank_file">Formato <span aria-hidden="true">*</span></label>
                                     <div class="bank-upload bank-upload-area">
-                                        <input id="bank_file" name="bank_file" type="file" @disabled($isProject) accept=".pdf,.doc,.docx" required aria-describedby="bank-file-help @error('bank_file') bank_file-error @enderror" @error('bank_file') aria-invalid="true" @enderror>
+                                        <input id="bank_file" name="bank_file" type="file" @disabled($usesDocumentList) accept=".pdf,.doc,.docx" required aria-describedby="bank-file-help @error('bank_file') bank_file-error @enderror" @error('bank_file') aria-invalid="true" @enderror>
                                         <p id="bank-file-help">PDF o Word (.doc, .docx). Máximo 10 MB.</p>
                                     </div>
                                     <p id="bank-preview-message" class="file-preview-message" role="status" hidden></p>
@@ -167,10 +173,10 @@
                                     </details>
                                     @error('bank_file')<p class="field-error" id="bank_file-error">{{ $message }}</p>@enderror
                                 </div>
-                                <div class="field full" data-standard-document @if ($isProject) hidden @endif>
+                                <div class="field full" data-standard-document @if ($usesDocumentList) hidden @endif>
                                     <label for="annex_file">Anexo</label>
                                     <div class="bank-upload bank-upload-area">
-                                        <input id="annex_file" name="annex_file" type="file" @disabled($isProject) accept=".pdf,.doc,.docx" aria-describedby="annex-file-help @error('annex_file') annex_file-error @enderror" @error('annex_file') aria-invalid="true" @enderror>
+                                        <input id="annex_file" name="annex_file" type="file" @disabled($usesDocumentList) accept=".pdf,.doc,.docx" aria-describedby="annex-file-help @error('annex_file') annex_file-error @enderror" @error('annex_file') aria-invalid="true" @enderror>
                                         <p id="annex-file-help">Opcional. PDF o Word (.doc, .docx). Máximo 10 MB.</p>
                                     </div>
                                     @error('annex_file')<p class="field-error" id="annex_file-error">{{ $message }}</p>@enderror

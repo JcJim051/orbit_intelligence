@@ -44,9 +44,11 @@
     </dl>
 
     <section class="banco-paso" aria-labelledby="paso-documento">
-        @if ($solicitud->budget_mode)
+        @if ($documentosProyecto)
             <h3 id="paso-documento">1. Documentos recibidos</h3>
-            <p>{{ config('bank_requests.budget_modes')[$solicitud->budget_mode] }}</p>
+            @if ($solicitud->budget_mode)
+                <p>{{ config('bank_requests.budget_modes')[$solicitud->budget_mode] }}</p>
+            @endif
             <ul>
                 @foreach ($documentosProyecto as $archivo)
                     <li>
@@ -61,7 +63,7 @@
         <ul>
             @if ($formato)
                 <li>
-                    <span>Formato · versión {{ $formato->version }}</span>
+                    <span>{{ $solicitud->procedure_type === 'technical_opinion' ? 'Carta de presentación' : 'Formato' }} · versión {{ $formato->version }}</span>
                     @include('filament.bancos.archivo-acciones', ['archivo' => $formato])
                 </li>
             @endif
@@ -72,7 +74,7 @@
                 </li>
             @endif
             <li>
-                <span>Anexo · versión {{ $anexo->version ?? $versionVigente }}</span>
+                <span>{{ $solicitud->procedure_type === 'technical_opinion' ? 'Solicitud' : 'Anexo' }} · versión {{ $anexo->version ?? $versionVigente }}</span>
                 @if ($anexo)
                     @include('filament.bancos.archivo-acciones', ['archivo' => $anexo])
                 @else
@@ -100,10 +102,10 @@
             <h3 id="paso-firma">2. Visto bueno, firma y radicación</h3>
             @switch($estado)
                 @case(BankRequestStatus::Aceptado)
-                    <p>Realice el trámite en la otra plataforma y adjunte aquí el documento para enviarlo a Gerencia.</p>
+                    <p>Expida el certificado en Geryco y adjúntelo aquí para enviarlo a Gerencia.</p>
                     @break
                 @case(BankRequestStatus::EnFirma)
-                    <p>Gerencia debe comparar el documento con {{ $solicitud->budget_mode ? 'los siete documentos recibidos' : 'el formato y el anexo recibidos' }}, descargarlo, firmarlo y cargar la versión firmada.</p>
+                    <p>Gerencia debe comparar el documento con {{ $documentosProyecto ? ($solicitud->procedure_type === 'technical_opinion' ? 'los cuatro documentos recibidos' : 'los siete documentos recibidos') : 'el formato y el anexo recibidos' }}, descargarlo, firmarlo y cargar la versión firmada.</p>
                     @break
                 @case(BankRequestStatus::Firmado)
                     <p>El certificado firmado está guardado y listo para enviar a la secretaría.</p>
@@ -135,12 +137,25 @@
                 @if ($estado === BankRequestStatus::CorreccionSolicitada)
                     <div class="banco-decisiones"><button type="button" class="es-proceso" wire:click="mountAction('iniciarCorreccion')">Poner corrección en proceso</button></div>
                 @elseif ($estado->permiteEnviarAFirma())
-                    <div class="banco-decisiones"><button type="button" class="es-aceptar" wire:click="mountAction('enviarAFirma')">Dar visto bueno y enviar a firma</button></div>
+                    <div class="banco-decisiones">
+                        <button type="button" class="es-aceptar" wire:click="mountAction('enviarAFirma')">Dar visto bueno y enviar a firma</button>
+                        @if ($estado === BankRequestStatus::Aceptado)
+                            <div class="banco-enlaces-externos">
+                                <a href="https://geryco.meta.gov.co/geryco/index.php" target="_blank" rel="noopener noreferrer">Ir a Geryco</a>
+                                <a href="https://firmasegura.meta.gov.co/" target="_blank" rel="noopener noreferrer">Ir a FirmaSegura</a>
+                            </div>
+                        @endif
+                    </div>
                 @endif
             @endcan
             @can('gestionarFirma', $solicitud)
                 @if ($estado === BankRequestStatus::EnFirma)
-                    <div class="banco-decisiones"><button type="button" class="es-aceptar" wire:click="mountAction('cargarFirmado')">Cargar certificado firmado</button></div>
+                    <div class="banco-decisiones">
+                        <button type="button" class="es-aceptar" wire:click="mountAction('cargarFirmado')">Cargar certificado firmado</button>
+                        <div class="banco-enlaces-externos">
+                            <a href="https://firmasegura.meta.gov.co/" target="_blank" rel="noopener noreferrer">Ir a FirmaSegura</a>
+                        </div>
+                    </div>
                 @elseif ($estado === BankRequestStatus::Firmado)
                     <div class="banco-decisiones"><button type="button" class="es-aceptar" wire:click="mountAction('cargarFirmado')">Enviar certificado guardado</button></div>
                 @elseif ($estado === BankRequestStatus::Radicado)

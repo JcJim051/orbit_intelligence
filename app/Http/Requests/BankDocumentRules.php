@@ -7,9 +7,10 @@ use App\Enums\BankRequestFileKind;
 class BankDocumentRules
 {
     /** @return array<string, list<string>> */
-    public static function documentos(bool $proyecto): array
+    public static function documentos(?string $tramite): array
     {
-        if (! $proyecto) {
+        $documentos = BankRequestFileKind::documentosPorTramite($tramite);
+        if (! $documentos) {
             return [
                 'bank_file' => self::archivo(true),
                 'annex_file' => self::archivo(false),
@@ -17,7 +18,7 @@ class BankDocumentRules
         }
 
         $rules = [];
-        foreach (BankRequestFileKind::documentosProyecto() as $tipo) {
+        foreach ($documentos as $tipo) {
             $rules['documents.'.$tipo->value] = ['bail', 'required', 'file', 'mimes:pdf', 'extensions:pdf', 'max:10240'];
         }
 
@@ -28,7 +29,7 @@ class BankDocumentRules
     public static function mensajesProyecto(): array
     {
         $messages = [];
-        foreach (BankRequestFileKind::documentosProyecto() as $tipo) {
+        foreach ([...BankRequestFileKind::documentosProyecto(), ...BankRequestFileKind::documentosPorTramite('technical_opinion')] as $tipo) {
             $campo = 'documents.'.$tipo->value;
             $messages += self::messages($campo, $tipo->label());
             $messages[$campo.'.mimes'] = $messages[$campo.'.extensions'] = $tipo->label().': adjunte un PDF.';

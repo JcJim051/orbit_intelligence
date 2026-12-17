@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\BankRequestFileKind;
 use App\Models\BankRequest;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -15,13 +16,15 @@ class CorrectBankRequest extends FormRequest
     public function rules(): array
     {
         $numero = $this->input('numero_seguimiento');
-        $proyecto = is_string($numero) && BankRequest::query()
+        $solicitud = is_string($numero) ? BankRequest::query()
             ->where('numero_seguimiento', strtoupper(trim($numero)))
-            ->whereNotNull('budget_mode')->exists();
+            ->first() : null;
+        $principal = BankRequestFileKind::documentosPorTramite($solicitud?->procedure_type)[0] ?? null;
+        $usaDocumentos = $principal && $solicitud->archivoActual($principal);
 
         return [
             'numero_seguimiento' => ['required', 'string', 'max:20'],
-            ...BankDocumentRules::documentos($proyecto),
+            ...BankDocumentRules::documentos($usaDocumentos ? $solicitud->procedure_type : null),
         ];
     }
 

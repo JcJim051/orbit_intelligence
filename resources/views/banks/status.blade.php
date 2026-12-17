@@ -105,18 +105,20 @@
                 <div>
                     <h3>Tipo de trámite</h3>
                     <p>{{ $result['procedure_type'] ?? 'No registrado' }}</p>
-                    @if ($result['budget_mode'])
-                        <p>{{ $result['budget_mode'] }}</p>
+                    @if ($result['documents'])
+                        @if ($result['budget_mode'])
+                            <p>{{ $result['budget_mode'] }}</p>
+                        @endif
                         @foreach ($result['documents'] as $document)
                             <h3>{{ $document->kind->label() }}</h3>
                             <p class="result-filename">{{ $document->original_filename }}</p>
                         @endforeach
                     @else
-                    <h3>Formato</h3>
+                    <h3>{{ $result['technical_opinion'] ? 'Carta de presentación' : 'Formato' }}</h3>
                     <p class="result-filename">{{ $result['filename'] }}</p>
                     <p>{{ $result['file_size'] }} MB</p>
                     @if ($result['annex_filename'])
-                        <h3>Anexo</h3>
+                        <h3>{{ $result['technical_opinion'] ? 'Solicitud' : 'Anexo' }}</h3>
                         <p>{{ $result['annex_filename'] }}</p>
                     @endif
                     @endif
@@ -189,23 +191,23 @@
                     @csrf
                     <input type="hidden" name="numero_seguimiento" value="{{ $result['reference'] }}">
                     <h3>Enviar la corrección</h3>
-                    <p>El número de seguimiento se conserva. {{ $result['budget_mode'] ? 'Cargue de nuevo los siete documentos en PDF.' : 'Cargue de nuevo el formato y, si aplica, el anexo.' }}</p>
+                    <p>El número de seguimiento se conserva. {{ $result['documents'] ? ($result['technical_opinion'] ? 'Cargue de nuevo los cuatro documentos en PDF.' : 'Cargue de nuevo los siete documentos en PDF.') : 'Cargue de nuevo el formato y, si aplica, el anexo.' }}</p>
                     @if ($errors->correction->any() || $errors->any())
                         <div class="bank-errors" role="alert"><ul>@foreach (array_merge($errors->correction->all(), $errors->all()) as $error)<li>{{ $error }}</li>@endforeach</ul></div>
                     @endif
                     <div class="bank-fields">
-                        @if ($result['budget_mode'])
-                            @include('banks.project-documents', ['visible' => true])
+                        @if ($result['documents'])
+                            @include('banks.project-documents', ['tramite' => $result['technical_opinion'] ? 'technical_opinion' : 'project_registration', 'visible' => true])
                         @else
                         <div class="field full">
-                            <label for="bank_file">Formato corregido <span aria-hidden="true">*</span></label>
+                            <label for="bank_file">{{ $result['technical_opinion'] ? 'Carta de presentación' : 'Formato corregido' }} <span aria-hidden="true">*</span></label>
                             <div class="bank-upload bank-upload-area">
                                 <input id="bank_file" name="bank_file" type="file" accept=".pdf,.doc,.docx" required aria-describedby="bank-file-help">
                                 <p id="bank-file-help">PDF o Word (.doc, .docx). Máximo 10 MB.</p>
                             </div>
                         </div>
                         <div class="field full">
-                            <label for="annex_file">Anexo</label>
+                            <label for="annex_file">{{ $result['technical_opinion'] ? 'Solicitud' : 'Anexo' }}</label>
                             <div class="bank-upload bank-upload-area">
                                 <input id="annex_file" name="annex_file" type="file" accept=".pdf,.doc,.docx" aria-describedby="annex-file-help">
                                 <p id="annex-file-help">Opcional. PDF o Word (.doc, .docx). Máximo 10 MB.</p>
