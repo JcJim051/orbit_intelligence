@@ -26,7 +26,7 @@ class HojaMicrositio
         $registros = $seccion === 'politicas'
             ? MicrositioPolitica::query()->orderBy('orden')->orderBy('id')->get()->map(fn (MicrositioPolitica $politica): array => [
                 'id' => $politica->id,
-                'atributos' => array_merge($politica->only($politica->getFillable()), $politica->inventario_documentos ?? []),
+                'atributos' => array_merge($politica->only($politica->getFillable()), ['tesseracore_id' => $politica->idTesseracore()], $politica->inventario_documentos ?? []),
             ])->all()
             : $this->publicador->registrosBorrador($seccion);
 
@@ -69,6 +69,7 @@ class HojaMicrositio
             throw $exception;
         }
         $identificadores = [];
+        $identificadoresApi = [];
         $encabezados = null;
         $filas = [];
         $errores = [];
@@ -114,6 +115,13 @@ class HojaMicrositio
                                 throw ValidationException::withMessages(['slug' => 'El identificador '.$fila['slug'].' está repetido en el archivo.']);
                             }
                             $identificadores[$fila['slug']] = true;
+                            $idApi = $fila['tesseracore']['policy_id'] ?? null;
+                            if ($idApi !== null && isset($identificadoresApi[$idApi])) {
+                                throw ValidationException::withMessages(['tesseracore_id' => 'El ID de API '.$idApi.' está repetido en el archivo.']);
+                            }
+                            if ($idApi !== null) {
+                                $identificadoresApi[$idApi] = true;
+                            }
                         }
                         $filas[] = $fila;
                     } catch (ValidationException $exception) {
@@ -218,8 +226,9 @@ class HojaMicrositio
                     'responsable' => 'responsable', 'orden' => 'orden', 'es_ejemplo' => 'es_ejemplo',
                     'estado_ciclo' => 'estado_ciclo', 'enlace_responsable' => 'enlace_responsable',
                     ...array_combine(MicrositioPolitica::INVENTARIO, MicrositioPolitica::INVENTARIO),
+                    'tesseracore_id' => 'tesseracore_id',
                 ],
-                'ejemplo' => ['politica-ejemplo', 'EJEMPLO', 'Descripción de la política', 'Objetivo de la política', 'Ordenanza 000 de 2026', '2026 - 2036', 'Dependencia líder', 0, 0, 'adoptada', '', '', '', '', '', '', ''],
+                'ejemplo' => ['politica-ejemplo', 'EJEMPLO', 'Descripción de la política', 'Objetivo de la política', 'Ordenanza 000 de 2026', '2026 - 2036', 'Dependencia líder', 0, 0, 'adoptada', '', '', '', '', '', '', '', ''],
                 'instrucciones' => [
                     'Complete una fila por política. La hoja Datos contiene los registros; no cambie los encabezados.',
                     'La fila con nombre EJEMPLO se ignora. Reemplácela o agregue sus políticas debajo.',
@@ -234,6 +243,7 @@ class HojaMicrositio
                     'Vigencia puede escribirse como 2026 - 2036. Orden debe ser un entero mayor o igual a cero.',
                     'es_ejemplo: 0 para una política real; 1 para una prueba visible solo en vista previa.',
                     'Se admiten hasta 1000 políticas por archivo. Si hay errores, no se aplica ninguna fila.',
+                    'tesseracore_id: ID numérico de la política en la API. Conserva el vínculo al exportar e importar; vacío lo elimina. No incluya los datos JSON de seguimiento.',
                     'La importación guarda borradores. Revise Vista previa y pulse Publicar para mostrarlos en el micrositio.',
                 ],
                 'marca_ejemplo' => 'nombre',
@@ -423,6 +433,19 @@ class HojaMicrositio
             'orden.integer' => 'El orden debe ser un número entero.',
             'orden.min' => 'El orden no puede ser negativo.',
         ])->validate();
+
+        if (array_key_exists('tesseracore_id', $fila)) {
+            $idApi = trim($fila['tesseracore_id']);
+            Validator::make(['tesseracore_id' => $idApi === '' ? null : $idApi], [
+                'tesseracore_id' => ['nullable', 'integer', 'min:1'],
+            ])->validate();
+            if ($idApi !== '' && MicrositioPolitica::query()->where('tesseracore->policy_id', (int) $idApi)->where('slug', '!=', $validados['slug'])->exists()) {
+                throw ValidationException::withMessages(['tesseracore_id' => 'Ese ID de API ya está vinculado a otra política local.']);
+            }
+            $existente = MicrositioPolitica::query()->where('slug', $validados['slug'])->first();
+            $validados['tesseracore'] = $idApi === '' ? null
+                : ($existente?->idTesseracore() === (int) $idApi ? $existente->tesseracore : ['policy_id' => (int) $idApi]);
+        }
 
         if ($inventario !== []) {
             $existente = MicrositioPolitica::query()->where('slug', $validados['slug'])->value('inventario_documentos');

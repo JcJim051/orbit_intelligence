@@ -76,12 +76,22 @@
         @if($tableroReferencia || $indicador instanceof \App\Models\SiidIndicador)
             <div style="margin-top:28px">
                 <p class="tipo">Visualización</p>
-                <h2 style="margin:6px 0 18px">Tablero del indicador</h2>
+                <div class="dashboard-heading">
+                    <h2>Tablero del indicador</h2>
+                    @if($lookerValido)
+                        <div class="dashboard-actions">
+                            <button type="button" class="btn out" data-dashboard-expand hidden>Ampliar tablero</button>
+                            <a class="btn out" href="{{ $tableroReferencia }}" target="_blank" rel="noopener">Abrir aparte</a>
+                        </div>
+                    @endif
+                </div>
             </div>
             @if($lookerValido)
                 <div class="card dashboard-frame-container" data-dashboard-container>
                     <div class="dashboard-loading" data-dashboard-loader role="status">Cargando tablero interactivo…</div>
-                    <iframe data-looker-frame title="Tablero de {{ $indicador->etiqueta() }}" src="{{ $tableroReferencia }}" allowfullscreen></iframe>
+                    <div class="dashboard-viewport">
+                        <iframe data-looker-frame title="Tablero de {{ $indicador->etiqueta() }}" src="{{ $tableroReferencia }}" allowfullscreen></iframe>
+                    </div>
                 </div>
             @elseif($supersetValido && filled(config('superset.url')))
                 <div class="card" style="padding:8px"><div id="embed" data-superset data-token-url="{{ route('micrositio.siid.token', $publicacion) }}" data-dominio="{{ config('superset.url') }}" style="min-height:720px"></div></div>

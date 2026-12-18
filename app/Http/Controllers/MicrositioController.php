@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\MicrositioHero;
+use App\Models\MicrositioPolitica;
 use App\Models\PasivaRubro;
 use App\Models\SiidIndicador;
 use App\Models\SiidPublicacion;
@@ -10,10 +11,13 @@ use App\Models\TabularDataSourceVersion;
 use App\Services\Analitica\EsquemaAnalitica;
 use App\Services\Micrositio\ContenidoMicrositio;
 use App\Services\Micrositio\PublicadorMicrositio;
+use App\Services\Micrositio\SincronizarPoliticaTesseracore;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MicrositioController extends Controller
@@ -70,7 +74,7 @@ class MicrositioController extends Controller
         ]);
     }
 
-    public function politicas(Request $request, PublicadorMicrositio $publicador): mixed
+    public function politicas(Request $request, PublicadorMicrositio $publicador, SincronizarPoliticaTesseracore $sincronizador): mixed
     {
         $preview = $this->preview($request);
         $registros = $preview ? $publicador->registrosBorrador('politicas') : $publicador->politicasPublicas();
@@ -80,6 +84,26 @@ class MicrositioController extends Controller
         if (is_string($slug) && $slug !== '') {
             $seleccionada = collect($politicas)->firstWhere('slug', $slug);
             abort_if($seleccionada === null, 404);
+        }
+
+        $visible = $seleccionada ?? ($politicas[0] ?? null);
+        $idApi = $visible['tesseracore']['policy_id'] ?? null;
+        if (is_int($idApi) && $idApi > 0) {
+            $registro = collect($registros)->firstWhere('atributos.slug', $visible['slug']);
+            $politica = MicrositioPolitica::query()->find($registro['id']);
+            if ($politica !== null && $politica->idTesseracore() === $idApi) {
+                try {
+                    $sincronizador->sincronizar($politica, actualizarPublicacion: true);
+                } catch (ValidationException $exception) {
+                    Log::notice('Se conserva la última versión de la política al abrirla.', [
+                        'politica_id' => $politica->getKey(),
+                        'motivo' => collect($exception->errors())->flatten()->implode(' '),
+                    ]);
+                }
+                $registros = $preview ? $publicador->registrosBorrador('politicas') : $publicador->politicasPublicas();
+                $politicas = array_column($registros, 'atributos');
+                $seleccionada = collect($politicas)->firstWhere('slug', $visible['slug']);
+            }
         }
 
         return view('micrositio.politicas', [

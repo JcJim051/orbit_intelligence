@@ -211,6 +211,77 @@ class ImportacionPoliticasPublicasTest extends TestCase
         $this->fail('Invalid checklist metadata was imported.');
     }
 
+    public function test_api_link_roundtrips_between_environments_without_local_ids_or_snapshot(): void
+    {
+        Storage::fake('local');
+        $politica = MicrositioPolitica::factory()->create([
+            'slug' => 'empleo', 'tesseracore' => ['policy_id' => 33, 'policy' => ['name' => 'Dato de origen']],
+        ]);
+        $idLocal = $politica->id;
+        $archivo = Storage::disk('local')->path('export.xlsx');
+        app(HojaMicrositio::class)->exportar('politicas', $archivo);
+        $politica->delete();
+        MicrositioPolitica::factory()->create(['slug' => 'otra']);
+
+        $this->assertSame(1, app(HojaMicrositio::class)->importar('politicas', $archivo));
+
+        $importada = MicrositioPolitica::where('slug', 'empleo')->firstOrFail();
+        $this->assertNotSame($idLocal, $importada->id);
+        $this->assertSame(['policy_id' => 33], $importada->tesseracore);
+        $this->assertSame(2, MicrositioPolitica::count());
+        $this->assertSame([], app(PublicadorMicrositio::class)->politicasPublicas());
+    }
+
+    public function test_unchanged_api_link_preserves_cached_data_and_missing_column_preserves_link(): void
+    {
+        Storage::fake('local');
+        $cache = ['policy_id' => 33, 'approved_progress' => ['2026-2' => ['totals' => ['indicators' => 56]]]];
+        $politica = MicrositioPolitica::factory()->create(['slug' => 'empleo', 'tesseracore' => $cache]);
+        $archivo = $this->workbook(['slug', 'nombre', 'tesseracore_id'], [['empleo', 'Empleo', 33]]);
+        app(HojaMicrositio::class)->importar('politicas', $archivo);
+        $this->assertSame($cache, $politica->fresh()->tesseracore);
+        $archivo = $this->workbook(['slug', 'nombre'], [['empleo', 'Empleo nuevo']]);
+        app(HojaMicrositio::class)->importar('politicas', $archivo);
+        $this->assertSame($cache, $politica->fresh()->tesseracore);
+    }
+
+    #[TestWith(['0'])]
+    #[TestWith(['-1'])]
+    #[TestWith(['abc'])]
+    public function test_invalid_api_id_prevents_entire_import(string $valor): void
+    {
+        Storage::fake('local');
+        $archivo = $this->workbook(['slug', 'nombre', 'tesseracore_id'], [['empleo', 'Empleo', 33], ['cultura', 'Cultura', $valor]]);
+        try {
+            app(HojaMicrositio::class)->importar('politicas', $archivo);
+        } catch (ValidationException $exception) {
+            $this->assertSame(0, MicrositioPolitica::count());
+
+            return;
+        }
+        $this->fail('Invalid API ID was imported.');
+    }
+
+    public function test_duplicate_api_id_does_not_create_two_policies_for_same_source(): void
+    {
+        Storage::fake('local');
+        $archivo = $this->workbook(['slug', 'nombre', 'tesseracore_id'], [['empleo', 'Empleo', 33], ['otra', 'Otra', 33]]);
+        $this->expectException(ValidationException::class);
+        app(HojaMicrositio::class)->importar('politicas', $archivo);
+    }
+
+    public function test_blank_api_id_explicitly_unlinks_policy_without_deleting_documents(): void
+    {
+        Storage::fake('local');
+        $politica = MicrositioPolitica::factory()->create(['slug' => 'empleo', 'tesseracore' => ['policy_id' => 33], 'documentos' => ['micrositio/politicas/real.pdf']]);
+        $archivo = $this->workbook(['slug', 'nombre', 'tesseracore_id'], [['empleo', 'Empleo', '']]);
+
+        app(HojaMicrositio::class)->importar('politicas', $archivo);
+
+        $this->assertNull($politica->fresh()->idTesseracore());
+        $this->assertSame(['micrositio/politicas/real.pdf'], $politica->documentos);
+    }
+
     /** @param list<string> $headers @param list<list<mixed>> $rows */
     private function workbook(array $headers, array $rows): string
     {

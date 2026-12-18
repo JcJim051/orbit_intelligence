@@ -16,6 +16,7 @@ Schedule::command('siid:sincronizar-listado --apply --origin=programado')
     ->withoutOverlapping();
 Schedule::command('inteligencia:sincronizar')->hourly()->withoutOverlapping(720);
 Schedule::command('geospatial:prune-public')->hourly()->withoutOverlapping();
+Schedule::command('micrositio:sincronizar-politicas')->hourlyAt(15)->withoutOverlapping(10);
 Schedule::command('micrositio:sincronizar-mapa-inicio')
     ->dailyAt('04:10')
     ->withoutOverlapping(120);
