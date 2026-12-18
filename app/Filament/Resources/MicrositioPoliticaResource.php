@@ -37,7 +37,7 @@ class MicrositioPoliticaResource extends MicrositioResource
 
     public static function accionesDePagina(): array
     {
-        return array_map(function (Action $accion): Action {
+        $acciones = array_map(function (Action $accion): Action {
             if ($accion->getName() !== 'importar') {
                 return $accion;
             }
@@ -67,6 +67,8 @@ class MicrositioPoliticaResource extends MicrositioResource
                     }
                 });
         }, parent::accionesDePagina());
+
+        return $acciones;
     }
 
     public static function urlVistaPrevia(): string

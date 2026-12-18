@@ -237,6 +237,24 @@ class SiidTerritorialPublicationTest extends TestCase
             ->assertDontSee('Variables del cálculo');
     }
 
+    public function test_public_dashboard_has_responsive_viewport_and_external_fallback(): void
+    {
+        $this->withoutVite();
+        config(['siid.looker.allowed_hosts' => ['lookerstudio.google.com']]);
+        $indicator = IndicadorTerritorial::query()->create([
+            'codigo' => 'IT-TABLERO', 'nombre' => 'Tablero público', 'activo' => true, 'estado' => 'activo',
+        ]);
+        $publication = $indicator->publicacion()->create([
+            'visible' => true, 'tablero_tipo' => 'looker',
+            'tablero_referencia' => 'https://lookerstudio.google.com/embed/reporting/abc/page/p_1',
+        ]);
+
+        $this->get(route('micrositio.siid.show', $publication))->assertOk()
+            ->assertSee('Ampliar tablero')->assertSee('Abrir aparte')
+            ->assertSee('class="dashboard-viewport"', false)
+            ->assertSee('https://lookerstudio.google.com/embed/reporting/abc/page/p_1', false);
+    }
+
     public function test_publication_search_matches_code_and_name_for_both_indicator_types(): void
     {
         DB::statement("ATTACH DATABASE ':memory:' AS siid_publicacion");

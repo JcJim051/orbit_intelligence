@@ -924,7 +924,6 @@ body.hc .indicator-axis-hero {
 
 .dashboard-frame-container {
     position: relative;
-    min-height: 720px;
     padding: 8px;
     overflow: hidden;
 }
@@ -932,12 +931,22 @@ body.hc .indicator-axis-hero {
 .dashboard-frame-container iframe {
     display: block;
     width: 100%;
-    min-height: 704px;
+    height: 100%;
     border: 0;
     border-radius: 12px;
     opacity: 0;
     transition: opacity .2s ease;
 }
+
+.dashboard-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 6px 0 14px; }
+.dashboard-heading h2 { margin: 0; }
+.dashboard-actions [hidden] { display: none; }
+.dashboard-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.dashboard-actions .btn { padding: 9px 16px; font-size: .9rem; }
+.dashboard-viewport { width: 100%; aspect-ratio: 4 / 3; min-height: 420px; }
+.dashboard-frame-container:fullscreen { padding: 0; border-radius: 0; background: #fff; }
+.dashboard-frame-container:fullscreen .dashboard-viewport { height: 100%; min-height: 0; aspect-ratio: auto; }
+@media (max-width: 600px) { .dashboard-viewport { min-height: 520px; } }
 
 .dashboard-frame-container.is-loaded iframe {
     opacity: 1;

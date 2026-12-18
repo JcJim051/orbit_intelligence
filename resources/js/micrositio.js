@@ -1,3 +1,4 @@
+import { mountDashboardFrames } from './micrositio/dashboard-frame.js';
 import { iniciarPoliticas } from './micrositio/politicas.js';
 import { abrirModal, escapar, iniciarModal } from './micrositio/modal.js';
 import { prepararPdf } from './pdf-viewer.js';
@@ -540,13 +541,7 @@ function iniciarContenido() {
     };
     ejes.forEach(boton => boton.addEventListener('click', () => mostrarEje(boton.dataset.indicatorAxisButton)));
     if (ejes[0]) mostrarEje(ejes[0].dataset.indicatorAxisButton);
-    document.querySelectorAll('[data-looker-frame]').forEach(frame => {
-        const container = frame.closest('[data-dashboard-container]');
-        frame.addEventListener('load', () => {
-            container?.classList.add('is-loaded');
-            container?.querySelector('[data-dashboard-loader]')?.setAttribute('hidden', '');
-        }, { once: true });
-    });
+    mountDashboardFrames();
     montarTablerosSuperset().then(desmontar => {
         if (actual !== version) desmontar?.();
         else desmontarTablero = desmontar;

@@ -14,6 +14,11 @@ return [
     |
     */
 
+    'tesseracore' => [
+        'url' => env('TESSERACORE_PUBLIC_URL', 'https://backend.tesseracore.tech/external/v1/public'),
+        'ca_bundle' => env('TESSERACORE_CA_BUNDLE'),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

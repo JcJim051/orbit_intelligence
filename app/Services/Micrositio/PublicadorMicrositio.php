@@ -76,6 +76,28 @@ class PublicadorMicrositio
         unset($this->cache[$seccion]);
     }
 
+    public function actualizarPoliticaDesdeApi(MicrositioPolitica $politica): void
+    {
+        $seccion = MicrositioSeccion::query()->where('clave', 'politicas')->lockForUpdate()->first();
+        $payload = $seccion?->publicado;
+        if (! is_array($payload['registros'] ?? null)) {
+            return;
+        }
+        foreach ($payload['registros'] as &$registro) {
+            if ((int) $registro['id'] !== (int) $politica->getKey()) {
+                continue;
+            }
+            $registro['atributos'] = array_replace($registro['atributos'], $politica->only([
+                'nombre', 'objetivo', 'ordenanza', 'vigencia', 'responsable', 'estado_ciclo', 'tesseracore',
+            ]));
+            $seccion->update(['publicado' => $payload]);
+            unset($this->cache['politicas']);
+            ContadoresMicrositio::olvidar();
+
+            return;
+        }
+    }
+
     public function estadoDe(string $seccion, Model $registro): string
     {
         $publicado = $this->atributosPublicados($seccion, (int) $registro->getKey());
@@ -227,7 +249,7 @@ class PublicadorMicrositio
             'hero' => ['eyebrow', 'titulo', 'subtitulo', 'fuentes_linea', 'pildoras', 'banner_path', 'usar_imagen_fondo'],
             'cifras' => ['valor', 'origen', 'criterio', 'etiqueta', 'descripcion', 'fuente', 'fecha_corte', 'es_ejemplo', 'orden', 'activo'],
             'temas' => ['slug', 'nombre', 'orden'],
-            'politicas' => ['slug', 'nombre', 'descripcion', 'objetivo', 'ordenanza', 'vigencia', 'responsable', 'orden', 'es_ejemplo', 'documentos', 'nombres_documentos', 'estado_ciclo'],
+            'politicas' => ['slug', 'nombre', 'descripcion', 'objetivo', 'ordenanza', 'vigencia', 'responsable', 'orden', 'es_ejemplo', 'documentos', 'nombres_documentos', 'estado_ciclo', 'tesseracore'],
             'indicadores' => ['codigo', 'nombre', 'tema_slug', 'tema_nombre', 'dashboard_uuid', 'descripcion', 'es_publico', 'es_ejemplo', 'conjunto_datos', 'tabular_data_source_id', 'tabular_data_source_version', 'orden'],
             'publicaciones' => ['tipo', 'titulo', 'fecha', 'resumen', 'archivo_path', 'nombre_archivo', 'es_ejemplo', 'orden', 'grupo', 'enlace'],
             'menu' => ['texto', 'url', 'orden', 'activo'],

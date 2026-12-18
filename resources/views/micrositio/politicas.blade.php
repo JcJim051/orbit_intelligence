@@ -18,7 +18,7 @@
         };
         return [
             'sector' => $politica['sector'] ?? 'Políticas departamentales',
-            'fecha' => $politica['fecha_adopcion'] ?? 'No registrada',
+            'fecha' => filled($politica['tesseracore']['policy']['adoptionDate'] ?? null) ? \Illuminate\Support\Carbon::parse($politica['tesseracore']['policy']['adoptionDate'])->format('d/m/Y') : ($politica['fecha_adopcion'] ?? 'No registrada'),
             'inicio' => $inicio, 'fin' => $fin, 'valida' => $valida,
             'total' => $total, 'transcurridos' => $transcurridos,
             'porcentaje' => $total > 0 ? (int) round($transcurridos / $total * 100) : 0,
@@ -27,6 +27,8 @@
         ];
     };
     $seleccionada ??= $politicas[0] ?? null;
+    $apiPolitica = $seleccionada['tesseracore'] ?? null;
+    $apiPolitica = is_array($apiPolitica) && isset($apiPolitica['policy'], $apiPolitica['framework'], $apiPolitica['indicators'], $apiPolitica['technical_progress'], $apiPolitica['financial_summary']) ? $apiPolitica : null;
     $categorias = [
         'norma' => 'Ordenanza y actos administrativos',
         'tecnico' => 'Documento técnico',
@@ -109,6 +111,15 @@
                     </div>
                 </div>
                 <p id="policy-dashboard-notice" class="policy-dashboard-notice" hidden>Esta política aún no tiene un tablero de seguimiento configurado.</p>
+            </header>
+            @if ($apiPolitica)
+                <nav class="policy-tab-nav" aria-label="Información de la política" role="tablist">
+                    @foreach (['ficha' => 'Ficha', 'seguimiento' => 'Seguimiento', 'documentos' => 'Documentos'] as $panel => $etiqueta)
+                        <button type="button" id="policy-tab-{{ $panel }}" role="tab" data-policy-tab="{{ $panel }}" aria-controls="policy-panel-{{ $panel }}" aria-selected="{{ $loop->first ? 'true' : 'false' }}">{{ $etiqueta }}</button>
+                    @endforeach
+                </nav>
+            @endif
+            <div @if ($apiPolitica) id="policy-panel-ficha" role="tabpanel" data-policy-tab-panel="ficha" aria-labelledby="policy-tab-ficha" @endif>
                 @if ($seleccionada['objetivo'])
                     <section class="policy-objective" aria-labelledby="policy-objective-heading">
                         <h2 id="policy-objective-heading">Objetivo</h2>
@@ -122,7 +133,6 @@
                     <div><dt>Fecha de adopción</dt><dd>{{ $datos['fecha'] }}</dd></div>
                     <div><dt>Dependencia líder</dt><dd>{{ $seleccionada['responsable'] ?: 'No registrada' }}</dd></div>
                 </dl>
-            </header>
             <section class="policy-validity" aria-labelledby="policy-validity-heading">
                 <h2 id="policy-validity-heading">Vigencia</h2>
                 @if ($datos['valida'])
@@ -144,7 +154,17 @@
                     <p>{{ $seleccionada['vigencia'] ?: 'La vigencia aún no está registrada.' }}</p>
                 @endif
             </section>
-            <details class="policy-files">
+            @if ($apiPolitica)
+                @include('micrositio.politicas.ficha-api', ['api' => $apiPolitica])
+            @endif
+            </div>
+            @if ($apiPolitica)
+                <section id="policy-panel-seguimiento" role="tabpanel" data-policy-tab-panel="seguimiento" aria-labelledby="policy-tab-seguimiento" hidden>
+                    @include('micrositio.politicas.seguimiento-api', ['api' => $apiPolitica])
+                </section>
+            @endif
+            <div @if ($apiPolitica) id="policy-panel-documentos" role="tabpanel" data-policy-tab-panel="documentos" aria-labelledby="policy-tab-documentos" hidden @endif>
+            <details class="policy-files" @if ($apiPolitica) open @endif>
                 <summary>
                     <h2>Documentos de la política</h2>
                     <span class="policy-files-toggle"><span class="policy-files-open"></span><span class="policy-files-close"></span><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></span>
@@ -185,6 +205,7 @@
                 </div>
                 </div>
             </details>
+            </div>
             @include('micrositio.pdf-viewer')
         @else
             <h1>Políticas públicas del Meta</h1>

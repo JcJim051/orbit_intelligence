@@ -19,11 +19,18 @@ class MicrositioPolitica extends Model
 
     protected $table = 'micrositio_politicas';
 
-    protected $fillable = ['slug', 'nombre', 'descripcion', 'objetivo', 'ordenanza', 'vigencia', 'responsable', 'orden', 'es_ejemplo', 'documentos', 'nombres_documentos', 'estado_ciclo', 'enlace_responsable', 'inventario_documentos'];
+    protected $fillable = ['slug', 'nombre', 'descripcion', 'objetivo', 'ordenanza', 'vigencia', 'responsable', 'orden', 'es_ejemplo', 'documentos', 'nombres_documentos', 'estado_ciclo', 'enlace_responsable', 'inventario_documentos', 'tesseracore'];
 
     protected function casts(): array
     {
-        return ['orden' => 'integer', 'es_ejemplo' => 'boolean', 'documentos' => 'array', 'nombres_documentos' => 'array', 'inventario_documentos' => 'array'];
+        return ['orden' => 'integer', 'es_ejemplo' => 'boolean', 'documentos' => 'array', 'nombres_documentos' => 'array', 'inventario_documentos' => 'array', 'tesseracore' => 'array'];
+    }
+
+    public function idTesseracore(): ?int
+    {
+        $id = $this->tesseracore['policy_id'] ?? null;
+
+        return is_int($id) && $id > 0 ? $id : null;
     }
 
     public function atributosPublicables(): array
